@@ -29,6 +29,6 @@
 **Contributor Type:**
 
 - [ ] Human Developer
-- [ ] Jules AI Agent
+- [ ] AGY AI Agent
 
 _Please review for 2026.1 architectural alignment before merging into beta._

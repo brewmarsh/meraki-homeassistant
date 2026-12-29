@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Have an idea for a new Meraki sensor or switch? Let us know!
-        Note: If approved, Jules will be assigned to build this.
+        Note: If approved, AGY will be assigned to build this.
   - type: textarea
     id: concept
     attributes:

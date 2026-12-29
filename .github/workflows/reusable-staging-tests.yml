@@ -115,6 +115,6 @@ jobs:
                 repo: context.repo.repo,
                 title: title,
                 body: body,
-                labels: ['bug', 'automated-ci', 'jules']
+                labels: ['bug', 'automated-ci', 'agy']
               });
             }

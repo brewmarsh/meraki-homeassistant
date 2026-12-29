@@ -1,0 +1,22 @@
+name: 🤖 Ask AGY (AI Agent)
+description: Trigger AGY to build, refactor, or fix code.
+title: "[AGY]: "
+labels: ["agy"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        When this issue is created with the `agy` label by a maintainer (or when `@agy` is mentioned in a comment), the self-hosted Antigravity (`agy`) runner will analyze the requirements against `AGENTS.md` and the `beta` branch and open a PR.
+
+        *Note: AGY is instructed to follow `AGENTS.md` and Home Assistant Sentence Case standards.*
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Agent Prompt
+      description: Describe exactly what you want AGY to build, fix, or refactor.
+      placeholder: |
+        e.g., Implement Requirement [E-1] from the Roadmap.
+
+        (You can also drop in specific code snippets, extra constraints, or error logs right here...)
+    validations:
+      required: true
