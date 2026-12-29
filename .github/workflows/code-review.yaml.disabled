@@ -6,10 +6,11 @@ on:
 
 jobs:
   review:
+    if: github.actor == 'brewmarsh'
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - name: Dispatch AGY Reviewer
-        if: github.actor == 'brewmarsh'
         uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.AGY_HUB_PAT }}

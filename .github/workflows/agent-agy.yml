@@ -17,9 +17,10 @@ jobs:
         (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'agy') ||
         (github.event_name == 'issues' && github.event.action == 'reopened' && contains(github.event.issue.labels.*.name, 'agy')) ||
         (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'agy') ||
-        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@agy'))
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@agy') && !contains(github.event.comment.body, '<!-- agy-runner-bot -->'))
       )
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - name: Dispatch task to brewmarsh/agy-runner
         uses: actions/github-script@v9

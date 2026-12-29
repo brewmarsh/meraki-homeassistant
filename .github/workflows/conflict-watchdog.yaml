@@ -28,8 +28,7 @@ concurrency:
 jobs:
   auto-resolve:
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
+    permissions: {}
     steps:
       - name: Detect conflicts and dispatch AGY rebase
         uses: actions/github-script@v9
