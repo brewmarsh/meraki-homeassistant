@@ -26,7 +26,7 @@ jobs:
   readiness-score:
     if: >
       github.event.action != 'labeled' ||
-      github.event.label.name == 'jules-audit'
+      github.event.label.name == 'agy-audit'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -15,7 +15,7 @@ HA_URL = os.getenv("HA_URL", "http://localhost:8123")
 HA_TOKEN = os.getenv("HA_TOKEN", "")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "")
-ISSUE_LABEL = "jules"
+ISSUE_LABEL = "agy"
 VERSION_FILE = "custom_components/meraki_ha/manifest.json"
 
 

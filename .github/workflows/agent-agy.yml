@@ -1,0 +1,50 @@
+name: 'Agent: AGY Dispatch'
+
+on:
+  issues:
+    types: [labeled, reopened]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [labeled]
+
+jobs:
+  dispatch-to-agy-hub:
+    # Security gate: only allow repo owner to trigger self-hosted agy runs.
+    if: >
+      github.actor == 'brewmarsh' &&
+      (
+        (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'agy') ||
+        (github.event_name == 'issues' && github.event.action == 'reopened' && contains(github.event.issue.labels.*.name, 'agy')) ||
+        (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'agy') ||
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@agy') && !contains(github.event.comment.body, '<!-- agy-runner-bot -->'))
+      )
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Dispatch task to brewmarsh/agy-runner
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.AGY_HUB_PAT }}
+          script: |
+            const isPR = context.eventName === 'pull_request' ||
+              Boolean(context.payload.issue && context.payload.issue.pull_request);
+            const number = context.payload.pull_request?.number ?? context.payload.issue?.number;
+            const comment = context.payload.comment?.body ?? '';
+
+            await github.rest.repos.createDispatchEvent({
+              owner: 'brewmarsh',
+              repo: 'agy-runner',
+              event_type: 'agy-task',
+              client_payload: {
+                repo: `${context.repo.owner}/${context.repo.repo}`,
+                number: String(number),
+                is_pr: String(isPR),
+                base_branch: 'beta',
+                mode: 'auto',
+                trigger_comment: comment,
+                validation_cmd: 'uv run --no-project --with ruff ruff check custom_components/meraki_ha/ && python3 -m compileall -q custom_components/meraki_ha/',
+                actor: context.actor,
+              },
+            });
+            core.info(`Dispatched agy-task for ${context.repo.owner}/${context.repo.repo}#${number} (is_pr=${isPR})`);

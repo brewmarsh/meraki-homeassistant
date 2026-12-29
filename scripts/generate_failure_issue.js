@@ -73,6 +73,6 @@ module.exports = async ({ github, context }) => {
     repo: context.repo.repo,
     title: title,
     body: body,
-    labels: ['bug', 'automated-ci', 'jules', 'ci-failure'],
+    labels: ['bug', 'automated-ci', 'agy', 'ci-failure'],
   });
 };

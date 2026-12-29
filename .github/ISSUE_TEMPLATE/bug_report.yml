@@ -1,12 +1,12 @@
 name: '🐛 Bug Report'
-description: Report a bug to help Jules find and fix errors.
+description: Report a bug to help AGY find and fix errors.
 title: '[Bug]: '
 labels: ['bug', 'status: todo']
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! Please provide as much detail as possible so our AI agent, Jules, can analyze the logs.
+        Thanks for reporting! Please provide as much detail as possible so our AI agent, AGY, can analyze the logs.
   - type: textarea
     id: description
     attributes:
@@ -33,5 +33,5 @@ body:
     id: reproduction
     attributes:
       label: Steps to Reproduce
-      description: How can Jules reproduce this behavior?
+      description: How can AGY reproduce this behavior?
       placeholder: '1. Go to... 2. Click on... 3. Error appears...'
