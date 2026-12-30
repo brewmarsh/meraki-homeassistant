@@ -20,8 +20,11 @@ def mock_device_coordinator():
         name="Camera",
         model="MV12",
         product_type="camera",
-        sense_settings={"sense_enabled": True},
-        video_settings={"audio_detection": {"enabled": True}},
+        sense_settings={
+            "senseEnabled": True,
+            "audioDetection": {"enabled": True},
+        },
+        video_settings={"externalRtspEnabled": True},
     )
     coordinator.data = {"devices": [mock_device_data]}
     coordinator.get_device.return_value = mock_device_data
@@ -64,7 +67,7 @@ async def test_camera_sense_switch(hass, mock_device_coordinator, mock_api_clien
     mock_device_coordinator.async_request_refresh.reset_mock()
 
     # Simulate the coordinator updating the state
-    mock_device_coordinator.data["devices"][0].sense_settings["sense_enabled"] = False
+    mock_device_coordinator.data["devices"][0].sense_settings["senseEnabled"] = False
     switch._handle_coordinator_update()
     assert switch.is_on is False
 
@@ -94,23 +97,23 @@ async def test_camera_audio_detection_switch(
     assert switch.entity_category is None
 
     await switch.async_turn_off()
-    mock_api_client.camera.update_camera_video_settings.assert_called_once_with(
-        serial="cam1", video_settings={"audio_detection": {"enabled": False}}
+    mock_api_client.camera.update_camera_sense_settings.assert_called_once_with(
+        serial="cam1", audio_detection={"enabled": False}
     )
     mock_device_coordinator.async_request_refresh.assert_called_once()
 
-    mock_api_client.camera.update_camera_video_settings.reset_mock()
+    mock_api_client.camera.update_camera_sense_settings.reset_mock()
     mock_device_coordinator.async_request_refresh.reset_mock()
 
     # Simulate the coordinator updating the state
-    mock_device_coordinator.data["devices"][0].video_settings["audio_detection"][
+    mock_device_coordinator.data["devices"][0].sense_settings["audioDetection"][
         "enabled"
     ] = False
     switch._handle_coordinator_update()
     assert switch.is_on is False
 
     await switch.async_turn_on()
-    mock_api_client.camera.update_camera_video_settings.assert_called_once_with(
-        serial="cam1", video_settings={"audio_detection": {"enabled": True}}
+    mock_api_client.camera.update_camera_sense_settings.assert_called_once_with(
+        serial="cam1", audio_detection={"enabled": True}
     )
     mock_device_coordinator.async_request_refresh.assert_called_once()

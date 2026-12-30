@@ -53,10 +53,9 @@ def _create_camera_analytics_switch(
     if not (device_info.product_type or "").startswith("camera"):
         return None
 
-    serial = device_info.serial
-    unique_id = f"{serial}_analytics_switch"
-    if unique_id in added_entities:
+    entity = AnalyticsSwitch(coordinator, coordinator.api, device_info)
+    if entity.unique_id and entity.unique_id in added_entities:
         return None
-
-    added_entities.add(unique_id)
-    return AnalyticsSwitch(coordinator, coordinator.api, device_info)
+    if entity.unique_id:
+        added_entities.add(entity.unique_id)
+    return entity

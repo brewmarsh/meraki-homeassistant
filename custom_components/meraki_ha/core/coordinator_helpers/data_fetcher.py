@@ -319,6 +319,7 @@ class DataFetchManager:
 
     async def _build_strategy_tasks(self, data: dict[str, Any]) -> None:
         """Build and execute detailed data fetching tasks."""
+        self.camera_strategy.increment_poll_count()
         tasks: dict[str, Any] = {}
         collect_network_tasks(data, tasks, self.strategies)
         collect_device_tasks(
@@ -373,30 +374,26 @@ class DataFetchManager:
 
     async def _fetch_client_data(self, data: dict[str, Any]) -> None:
         """Fetch client data for all networks."""
-        networks = data.get("networks", [])
+        networks = [n for n in data.get("networks", []) if getattr(n, "id", None)]
         if not networks:
+            data["clients"] = []
+            data["clients_by_serial"] = {}
             return
 
-        tasks = {
-            f"clients_{n.id}": self.client_fetcher.async_fetch_network_clients([n])
-            for n in networks
-            if n.id
-        }
         try:
-            client_results = await async_gather_with_timeout(
-                tasks, timeout=120, label="Client batch", client=self.client
+            all_clients = await self.client_fetcher.async_fetch_network_clients(
+                networks
             )
-            all_clients: list[dict[str, Any]] = []
-            for result in client_results.values():
-                if isinstance(result, list):
-                    all_clients.extend(result)
+            if not isinstance(all_clients, list):
+                all_clients = []
             data["clients_by_serial"] = self.client_fetcher.derive_device_clients(
                 all_clients, data["devices"]
             )
             data["clients"] = all_clients
-        except Exception:
-            _LOGGER.error("Timeout during client data fetch")
-            data["clients"] = {}
+        except Exception as err:
+            _LOGGER.error("Error during client data fetch: %s", err)
+            data["clients"] = []
+            data["clients_by_serial"] = {}
 
     def _process_data(
         self, data: dict[str, Any], current_data: dict[str, Any] | None

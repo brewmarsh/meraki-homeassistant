@@ -52,8 +52,10 @@ class MerakiMtSensor(MerakiSensor, RestoreSensor):
         return value if value is not UNDEFINED else None
 
     async def async_added_to_hass(self) -> None:
-        """Handle entity which will be added."""
+        """Restore previous sensor value only when fresh coordinator data is absent."""
         await super().async_added_to_hass()
+        if self._attr_native_value is not None:
+            return
         if (last_sensor_data := await self.async_get_last_sensor_data()) is not None:
             value = last_sensor_data.native_value
             if value is not UNDEFINED:

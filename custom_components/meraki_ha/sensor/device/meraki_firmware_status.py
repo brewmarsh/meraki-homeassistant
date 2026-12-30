@@ -78,15 +78,24 @@ class MerakiFirmwareStatusSensor(MerakiSensor):
         else:
             self._attr_native_value = "up_to_date"
 
+        latest_version = firmware_upgrades.get("latestVersion") or {}
+        next_upgrade = firmware_upgrades.get("nextUpgrade") or {}
+        to_version = (
+            next_upgrade.get("toVersion") if isinstance(next_upgrade, dict) else None
+        ) or {}
         attributes = {
             "current_firmware_version": current_device_data.firmware,
-            "latest_available_firmware_version": firmware_upgrades.get(
-                "latestVersion", {}
-            ).get("shortName"),
-            "next_upgrade_version": firmware_upgrades.get("nextUpgrade", {})
-            .get("toVersion", {})
-            .get("shortName"),
-            "next_upgrade_time": firmware_upgrades.get("nextUpgrade", {}).get("time"),
+            "latest_available_firmware_version": (
+                latest_version.get("shortName")
+                if isinstance(latest_version, dict)
+                else None
+            ),
+            "next_upgrade_version": (
+                to_version.get("shortName") if isinstance(to_version, dict) else None
+            ),
+            "next_upgrade_time": (
+                next_upgrade.get("time") if isinstance(next_upgrade, dict) else None
+            ),
             "model": current_device_data.model,
         }
 
