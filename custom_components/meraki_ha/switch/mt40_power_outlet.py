@@ -12,15 +12,13 @@ from homeassistant.core import callback
 from ..coordinators import MerakiSensorCoordinator
 from ..core.api import MerakiApiClientProtocol
 from ..core.models.device import MerakiDevice
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiEntity
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class MerakiMt40PowerOutlet(
-    MerakiEntity,
-    SwitchEntity,
-):
+class MerakiMt40PowerOutlet(MerakiEntity, SwitchEntity):
     """Representation of a Meraki MT40 power outlet."""
 
     _attr_has_entity_name = True
@@ -33,25 +31,13 @@ class MerakiMt40PowerOutlet(
         config_entry: ConfigEntry,
         meraki_client: MerakiApiClientProtocol,
     ) -> None:
-        """
-        Initialize the switch.
-
-        Args:
-        ----
-            coordinator: The data update coordinator.
-            device_info: The device information.
-            config_entry: The config entry.
-            meraki_client: The Meraki API client.
-
-        """
+        """Initialize the switch."""
         super().__init__(coordinator)
         self._device_info = device_info
         self._device_serial = device_info.serial
         self._network_id = device_info.network_id
         self._config_entry = config_entry
         self._meraki_client = meraki_client
-        # Explicitly set the unique ID here to override the base class logic
-        # which might generate a different ID based on class name.
         self._unique_id_override = (
             f"{self._device_info.serial}_{self._device_info.network_id}_outlet"
         )
@@ -76,57 +62,35 @@ class MerakiMt40PowerOutlet(
         """Get the power state from the device information."""
         return self._device_info.outlet_status
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """
-        Turn the power outlet on.
+    async def _async_set_outlet(self, enabled: bool) -> None:
+        """Toggle MT40 downstream power with optimistic UI and rollback."""
+        operation = (
+            "enableDownstreamPower" if enabled else "disableDownstreamPower"
+        )
 
-        Args:
-        ----
-            **kwargs: Additional arguments.
-
-        """
-        self._attr_is_on = True
-        self.async_write_ha_state()
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-
-        try:
+        async def _call() -> None:
             if self._device_info.serial is None:
                 raise ValueError("Device serial is missing")
             await self._meraki_client.sensor.create_device_sensor_command(
                 serial=self._device_info.serial,
-                operation="enableDownstreamPower",
+                operation=operation,
             )
-        except Exception as e:
-            _LOGGER.error("Error turning on MT40 outlet %s: %s", self.unique_id, e)
-            if self.unique_id:
-                self.coordinator.cancel_pending_update(self.unique_id)
+
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            enabled,
+            _call,
+            f"setting MT40 outlet {self.unique_id} to {enabled}",
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn the power outlet on."""
+        await self._async_set_outlet(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """
-        Turn the power outlet off.
-
-        Args:
-        ----
-            **kwargs: Additional arguments.
-
-        """
-        self._attr_is_on = False
-        self.async_write_ha_state()
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-
-        try:
-            if self._device_info.serial is None:
-                raise ValueError("Device serial is missing")
-            await self._meraki_client.sensor.create_device_sensor_command(
-                serial=self._device_info.serial,
-                operation="disableDownstreamPower",
-            )
-        except Exception as e:
-            _LOGGER.error("Error turning off MT40 outlet %s: %s", self.unique_id, e)
-            if self.unique_id:
-                self.coordinator.cancel_pending_update(self.unique_id)
+        """Turn the power outlet off."""
+        await self._async_set_outlet(False)
 
     @property
     def unique_id(self) -> str | None:

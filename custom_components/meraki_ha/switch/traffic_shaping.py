@@ -12,6 +12,7 @@ from homeassistant.core import callback
 from ..coordinators import MerakiSwitchCoordinator
 from ..core.entities.meraki_network_entity import MerakiNetworkEntity
 from ..core.models.network import MerakiTrafficShaping
+from ..core.utils.optimistic import async_optimistic_update
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,21 +29,9 @@ class MerakiTrafficShapingSwitch(MerakiNetworkEntity, SwitchEntity):
         network_id: str,
         traffic_shaping: MerakiTrafficShaping,
     ) -> None:
-        """
-        Initialize the switch.
-
-        Args:
-        ----
-            coordinator: The data update coordinator.
-            config_entry: The config entry.
-            network_id: The ID of the network.
-            traffic_shaping: The traffic shaping settings.
-
-        """
-        # We need the network object for MerakiNetworkEntity
+        """Initialize the switch."""
         network = coordinator.get_network(network_id)
         if not network:
-            # Should not happen if set up correctly
             raise ValueError(f"Network {network_id} not found")
 
         super().__init__(coordinator, config_entry, network)
@@ -64,6 +53,8 @@ class MerakiTrafficShapingSwitch(MerakiNetworkEntity, SwitchEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        if not self.coordinator.data:
+            return
         traffic_shaping_by_network = self.coordinator.data.get("traffic_shaping", {})
         if self._network_id in traffic_shaping_by_network:
             self._traffic_shaping = traffic_shaping_by_network[self._network_id]
@@ -71,39 +62,27 @@ class MerakiTrafficShapingSwitch(MerakiNetworkEntity, SwitchEntity):
             self.async_write_ha_state()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """
-        Turn the switch on.
-
-        Args:
-        ----
-            **kwargs: Additional arguments.
-
-        """
-        self._attr_is_on = True
-        self.async_write_ha_state()
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-
-        await self.coordinator.api.appliance.update_traffic_shaping(
-            network_id=self._network_id,
-            enabled=True,
+        """Turn the switch on."""
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            True,
+            lambda: self.coordinator.api.appliance.update_traffic_shaping(
+                network_id=self._network_id or "",
+                enabled=True,
+            ),
+            f"enabling traffic shaping for {self._network_id}",
         )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """
-        Turn the switch off.
-
-        Args:
-        ----
-            **kwargs: Additional arguments.
-
-        """
-        self._attr_is_on = False
-        self.async_write_ha_state()
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-
-        await self.coordinator.api.appliance.update_traffic_shaping(
-            network_id=self._network_id,
-            enabled=False,
+        """Turn the switch off."""
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            False,
+            lambda: self.coordinator.api.appliance.update_traffic_shaping(
+                network_id=self._network_id or "",
+                enabled=False,
+            ),
+            f"disabling traffic shaping for {self._network_id}",
         )

@@ -25,6 +25,7 @@ def mock_device_coordinator():
     )
     coordinator.data = {"devices": [mock_device_data]}
     coordinator.get_device.return_value = mock_device_data
+    coordinator.is_pending.return_value = False
     coordinator.async_request_refresh = AsyncMock()
     return coordinator
 

@@ -60,8 +60,14 @@ async def test_turn_on(
     switch = MerakiAdultContentFilteringSwitch(
         mock_coordinator_with_ssid_filtering, mock_config_entry, ssid
     )
+    switch.async_write_ha_state = MagicMock()
 
     await switch.async_turn_on()
+    assert switch.is_on is True
+    switch.async_write_ha_state.assert_called()
+    mock_coordinator_with_ssid_filtering.register_pending_update.assert_called_once_with(
+        switch.unique_id
+    )
     switch._client.wireless.update_network_wireless_ssid.assert_called_once_with(  # type: ignore[attr-defined]
         network_id="net_1",
         number=0,
@@ -78,8 +84,14 @@ async def test_turn_off(
     switch = MerakiAdultContentFilteringSwitch(
         mock_coordinator_with_ssid_filtering, mock_config_entry, ssid
     )
+    switch.async_write_ha_state = MagicMock()
 
     await switch.async_turn_off()
+    assert switch.is_on is False
+    switch.async_write_ha_state.assert_called()
+    mock_coordinator_with_ssid_filtering.register_pending_update.assert_called_once_with(
+        switch.unique_id
+    )
     switch._client.wireless.update_network_wireless_ssid.assert_called_once_with(  # type: ignore[attr-defined]
         network_id="net_1",
         number=0,

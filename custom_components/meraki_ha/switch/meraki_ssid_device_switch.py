@@ -15,6 +15,7 @@ from custom_components.meraki_ha.const.integration import DOMAIN
 from ..coordinators import MerakiSwitchCoordinator
 from ..core.api import MerakiApiClientProtocol
 from ..core.utils.icon_utils import get_device_type_icon
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -154,91 +155,31 @@ class MerakiSSIDBaseSwitch(MerakiEntity, SwitchEntity):
         self._attr_is_on = current_ssid_data.get(self._attribute_to_check, False)
 
     async def _update_ssid_setting(self, value: bool) -> None:
-        """Update the specific SSID setting (enabled or visible) via API."""
+        """Update the specific SSID setting (enabled or visible) optimistically."""
         if not self._network_id or self._ssid_number is None:
             raise HomeAssistantError(
                 "Cannot update SSID: Missing networkId or SSID number."
             )
 
-        # Optimistically update the UI for immediate feedback
-        old_value = self._attr_is_on
-        self._attr_is_on = value
-        self.async_write_ha_state()
-
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-
+        network_id = self._network_id
+        ssid_number = self._ssid_number
         payload = {self._attribute_to_check: value}
 
-        try:
-            # Task 3: Harden with explicit timeout
+        async def _call() -> None:
             async with asyncio.timeout(10):
                 await self._meraki_client.wireless.update_network_wireless_ssid(
-                    network_id=self._network_id,
-                    number=self._ssid_number,
+                    network_id=network_id,
+                    number=ssid_number,
                     **payload,
                 )
 
-            _LOGGER.debug(
-                "Successfully updated SSID %s %s to %s. Verifying...",
-                self._ssid_name,
-                self._attribute_to_check,
-                value,
-            )
-
-            # Trigger a background refresh to confirm the state change at the source
-            await self.coordinator.async_request_refresh()
-
-            # Verify the state change
-            current_data = self._get_current_ssid_data()
-            if current_data:
-                actual_value = current_data.get(self._attribute_to_check)
-                if actual_value != value:
-                    _LOGGER.warning(
-                        "SSID %s %s was set to %s but Meraki API reports %s "
-                        "after refresh",
-                        self._ssid_name,
-                        self._attribute_to_check,
-                        value,
-                        actual_value,
-                    )
-                    # Revert internal state if verification fails
-                    self._attr_is_on = actual_value
-                    self.async_write_ha_state()
-
-            if self.unique_id:
-                self.coordinator.cancel_pending_update(self.unique_id)
-
-        except TimeoutError as err:
-            _LOGGER.error(
-                "Timeout updating SSID %s %s: %s",
-                self._ssid_name,
-                self._attribute_to_check,
-                err,
-            )
-            # Revert optimistic update
-            self._attr_is_on = old_value
-            self.async_write_ha_state()
-            raise HomeAssistantError(
-                f"Timeout updating SSID {self._ssid_name} "
-                f"{self._attribute_to_check} after 10s"
-            ) from err
-        except Exception as err:
-            _LOGGER.error(
-                "Error updating SSID %s %s: %s",
-                self._ssid_name,
-                self._attribute_to_check,
-                err,
-            )
-            # Revert optimistic update
-            self._attr_is_on = old_value
-            if self.unique_id:
-                self.coordinator.cancel_pending_update(self.unique_id)
-            self.async_write_ha_state()
-            raise HomeAssistantError(
-                f"Error updating SSID {self._ssid_name} "
-                f"{self._attribute_to_check}: {err}"
-            ) from err
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            value,
+            _call,
+            f"updating SSID {self._ssid_name} {self._attribute_to_check}",
+        )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on."""

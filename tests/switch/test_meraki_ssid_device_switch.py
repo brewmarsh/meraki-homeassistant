@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.typing import UNDEFINED
 
 from custom_components.meraki_ha.const.integration import DOMAIN
 from custom_components.meraki_ha.switch.meraki_ssid_device_switch import (
@@ -18,18 +19,16 @@ def mock_coordinator_with_ssid_data(mock_coordinator: MagicMock) -> MagicMock:
     mock_coordinator.config_entry.options = {}
     mock_coordinator.async_request_refresh = AsyncMock()
     mock_coordinator.is_pending.return_value = False
-    mock_coordinator.data = {
-        "ssids": [
-            {
-                "number": 0,
-                "name": "Test SSID",
-                "enabled": True,
-                "visible": True,
-                "networkId": "net-123",
-                "productType": "ssid",
-            }
-        ]
+    ssid_data = {
+        "number": 0,
+        "name": "Test SSID",
+        "enabled": True,
+        "visible": True,
+        "networkId": "net-123",
+        "productType": "ssid",
     }
+    mock_coordinator.data = {"ssids": [ssid_data]}
+    mock_coordinator.get_ssid.return_value = ssid_data
     return mock_coordinator
 
 
@@ -68,7 +67,7 @@ async def test_meraki_ssid_enabled_switch(
     assert device_info.identifiers == {(DOMAIN, "network_net-123")}
     # Name is no longer provided in device_info for SSIDs
     # (it's provided by Network Entity)
-    assert "name" not in device_info
+    assert device_info.name is UNDEFINED
 
     switch.hass = hass
     switch.entity_id = "switch.test"
@@ -108,7 +107,7 @@ async def test_meraki_ssid_broadcast_switch(
     # Refactor: SSID entities attach to Virtual Controller (Network Device)
     assert device_info.identifiers == {(DOMAIN, "network_net-123")}
     # Name is no longer provided in device_info for SSIDs
-    assert "name" not in device_info
+    assert device_info.name is UNDEFINED
 
     switch.hass = hass
     switch.entity_id = "switch.test"

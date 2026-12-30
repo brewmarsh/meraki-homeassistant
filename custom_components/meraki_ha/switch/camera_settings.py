@@ -1,24 +1,25 @@
 """Base classes for Meraki camera switch entities."""
 
+from __future__ import annotations
+
 import dataclasses
 import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.core import callback
 
 from custom_components.meraki_ha.coordinators import MerakiSwitchCoordinator
 
 from ..core.api import MerakiApiClientProtocol
 from ..core.models.device import MerakiDevice
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiEntity
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class MerakiCameraSettingSwitchBase(
-    MerakiEntity,
-    SwitchEntity,
-):
+class MerakiCameraSettingSwitchBase(MerakiEntity, SwitchEntity):
     """Base class for a Meraki Camera Setting Switch."""
 
     def __init__(
@@ -29,27 +30,15 @@ class MerakiCameraSettingSwitchBase(
         key: str,
         api_field: str,
     ) -> None:
-        """
-        Initialize a camera setting switch.
-
-        Args:
-        ----
-            coordinator: The data update coordinator.
-            meraki_client: The Meraki API client.
-            device_data: The device data.
-            key: The key for the setting.
-            api_field: The API field for the setting.
-
-        """
+        """Initialize a camera setting switch."""
         super().__init__(coordinator)
         self.client = meraki_client
         self._device_data = device_data
         self._key = key
         self._api_field = api_field
-        # Fallback ID - the @property unique_id below will override this in HA
         self._attr_unique_id = f"{device_data.serial}{self.__class__.__name__.lower()}"
         self._attr_is_on = False
-        self._update_state()  # Set initial state
+        self._update_state()
 
     def _get_value_from_device(self, device: MerakiDevice | None) -> bool:
         """Drill down into the device data to get the state value."""
@@ -67,7 +56,9 @@ class MerakiCameraSettingSwitchBase(
         return bool(value)
 
     def _update_state(self) -> None:
-        """Update the internal state of the switch."""
+        """Update the internal state of the switch unless pending."""
+        if self.unique_id and self.coordinator.is_pending(self.unique_id):
+            return
         if self._device_data.serial:
             device = self.coordinator.get_device(self._device_data.serial)
             if device is not None:
@@ -76,6 +67,7 @@ class MerakiCameraSettingSwitchBase(
         else:
             self._attr_is_on = False
 
+    @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         self._update_state()
@@ -83,11 +75,7 @@ class MerakiCameraSettingSwitchBase(
 
     @property
     def unique_id(self) -> str | None:
-        """Return a unique ID that prevents platform collisions.
-
-        This combines the device serial, the class name, and the specific
-        setting key to guarantee a unique registry entry.
-        """
+        """Return a unique ID that prevents platform collisions."""
         if (
             hasattr(self, "_device_data")
             and self._device_data
@@ -105,12 +93,24 @@ class MerakiCameraSettingSwitchBase(
         return self._attr_is_on
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn the setting on."""
-        await self._async_update_setting(True)
+        """Turn the setting on optimistically."""
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            True,
+            lambda: self._async_update_setting(True),
+            f"enabling camera setting {self._key} for {self._device_data.serial}",
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Turn the setting off."""
-        await self._async_update_setting(False)
+        """Turn the setting off optimistically."""
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            False,
+            lambda: self._async_update_setting(False),
+            f"disabling camera setting {self._key} for {self._device_data.serial}",
+        )
 
     async def _async_update_setting(self, is_on: bool) -> None:
         """Update the setting via the Meraki API."""

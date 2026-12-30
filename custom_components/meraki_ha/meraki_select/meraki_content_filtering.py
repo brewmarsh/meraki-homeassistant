@@ -1,24 +1,25 @@
 """Select entity for controlling Meraki Content Filtering."""
 
+from __future__ import annotations
+
 import logging
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from ..coordinators import MerakiMainCoordinator
 from ..core.api import MerakiApiClientProtocol
 from ..core.models.network import MerakiNetwork
 from ..core.utils.data import ensure_list_of_strings
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiEntity
 from ..helpers.device_info_helpers import resolve_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
-# Profiles mapped to generic, lowercase category names.
-# We will dynamically resolve these to actual API IDs at runtime.
 CONTENT_FILTERING_PROFILE_TARGETS: dict[str, list[str]] = {
     "None": [],
     "Security": [
@@ -53,9 +54,24 @@ CONTENT_FILTERING_PROFILE_TARGETS: dict[str, list[str]] = {
 }
 
 
+def _match_category_ids(
+    target_names: list[str], valid_categories: list[dict[str, str]]
+) -> list[str]:
+    """Match profile target category names against Meraki API categories."""
+    name_to_id = {cat["name"].lower(): cat["id"] for cat in valid_categories}
+    resolved_ids: set[str] = set()
+    for target in target_names:
+        compact_target = target.replace(" ", "")
+        for valid_name, valid_id in name_to_id.items():
+            if target == valid_name or compact_target == valid_name.replace(" ", ""):
+                resolved_ids.add(valid_id)
+    return list(resolved_ids)
+
+
 class MerakiContentFilteringSelect(MerakiEntity[MerakiMainCoordinator], SelectEntity):
     """Representation of a Meraki Content Filtering select entity."""
 
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_has_entity_name = False
 
     def __init__(
@@ -82,6 +98,8 @@ class MerakiContentFilteringSelect(MerakiEntity[MerakiMainCoordinator], SelectEn
             f"meraki-network-{self._network_id}-content-filtering-profile"
         )
         self._attr_options = list(CONTENT_FILTERING_PROFILE_TARGETS.keys())
+        self._attr_current_option: str | None = None
+        self._update_internal_state()
 
     @property
     def device_info(self) -> DeviceInfo | None:
@@ -91,9 +109,8 @@ class MerakiContentFilteringSelect(MerakiEntity[MerakiMainCoordinator], SelectEn
             config_entry=self._config_entry,
         )
 
-    @property
-    def current_option(self) -> str | None:
-        """Return the current selected option based on blocked categories."""
+    def _compute_current_option(self) -> str | None:
+        """Map blocked categories from coordinator data to a profile name."""
         if not self.coordinator.data or not self.coordinator.data.get(
             "content_filtering"
         ):
@@ -108,74 +125,58 @@ class MerakiContentFilteringSelect(MerakiEntity[MerakiMainCoordinator], SelectEn
         blocked_categories = ensure_list_of_strings(
             content_filtering.get("blockedUrlCategories", []), key_to_extract="id"
         )
-
-        # Use a robust heuristic to map current state without synchronous API calls
         count = len(blocked_categories)
         if count == 0:
             return "None"
-        elif count <= 4:
+        if count <= 4:
             return "Security"
-        elif count <= 8:
+        if count <= 8:
             return "Family"
-        else:
-            return "Strict"
+        return "Strict"
+
+    def _update_internal_state(self) -> None:
+        """Update selected option from coordinator unless pending."""
+        if self.unique_id and self.coordinator.is_pending(self.unique_id):
+            return
+        self._attr_current_option = self._compute_current_option()
 
     async def async_select_option(self, option: str) -> None:
-        """Change the selected option by dynamically resolving valid category IDs."""
+        """Change the selected option with optimistic UI and rollback."""
         if option not in CONTENT_FILTERING_PROFILE_TARGETS:
             raise ValueError(f"Invalid option: {option}")
 
         target_names = CONTENT_FILTERING_PROFILE_TARGETS[option]
-        resolved_ids = set()
 
-        try:
+        async def _call() -> None:
             appliance = self._meraki_client.appliance
-
-            # If not 'None', fetch master list of valid categories for MX
+            final_blocked_ids: list[str] = []
             if target_names:
                 resp = (
                     await appliance.get_network_appliance_content_filtering_categories(
                         network_id=self._network_id
                     )
                 )
-
-                # Handle both list and dict response formats from the Meraki library
                 valid_categories = (
                     resp if isinstance(resp, list) else resp.get("categories", [])
                 )
-                name_to_id = {
-                    cat["name"].lower(): cat["id"] for cat in valid_categories
-                }
+                final_blocked_ids = _match_category_ids(target_names, valid_categories)
 
-                # Match target names against valid API names (fuzzy matching for spaces)
-                for target in target_names:
-                    for valid_name, valid_id in name_to_id.items():
-                        if target == valid_name or target.replace(
-                            " ", ""
-                        ) == valid_name.replace(" ", ""):
-                            resolved_ids.add(valid_id)
-
-            final_blocked_ids = list(resolved_ids)
-
-            # Send the validated payload
             await appliance.update_network_appliance_content_filtering(
                 network_id=self._network_id,
                 blockedUrlCategories=final_blocked_ids,
             )
             await self.coordinator.async_request_refresh()
 
-        except Exception as e:
-            _LOGGER.error(
-                "Failed to set content filtering profile to '%s' for network %s: %s",
-                option,
-                self._network_id,
-                e,
-            )
-            raise HomeAssistantError(
-                f"Failed to set content filtering profile to '{option}': {e}"
-            ) from e
+        await async_optimistic_update(
+            self,
+            "_attr_current_option",
+            option,
+            _call,
+            f"setting content filtering profile to '{option}' for {self._network_id}",
+        )
 
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        self._update_internal_state()
         self.async_write_ha_state()
