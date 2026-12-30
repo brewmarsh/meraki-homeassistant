@@ -131,7 +131,9 @@ class MerakiClient:
             maximum_retries=3,
             wait_on_rate_limit=True,
             nginx_429_retry_wait_time=2,
+            smart_flow_enabled=False,
             smart_flow_cache_mode="off",
+            smart_flow_cache_path=None,
             smart_flow_logging=False,
         )
         if hasattr(self.dashboard, "__aenter__"):

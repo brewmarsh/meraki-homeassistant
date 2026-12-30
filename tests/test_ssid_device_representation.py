@@ -100,8 +100,8 @@ def test_ssid_device_unification(
     # As a final check, assert they are all equal to each other
     assert switch_identifiers == text_identifiers == rf_select_identifiers
 
-    # Verify via_device is NOT present (as it attaches directly to the device)
+    # Verify via_device_id is NOT set (as it attaches directly to the network device)
     assert (
-        isinstance(switch_device_info.via_device, UndefinedType)
-        or switch_device_info.via_device is None
+        isinstance(switch_device_info.via_device_id, UndefinedType)
+        or switch_device_info.via_device_id is None
     )

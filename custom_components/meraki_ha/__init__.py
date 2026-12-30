@@ -116,6 +116,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: MerakiConfigEntry) -> bo
     )
     runtime_data.webhook_id = webhook_id
 
+    from .helpers.device_info_helpers import async_register_parent_devices
+
+    async_register_parent_devices(hass, entry, main_coordinator.data)
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 

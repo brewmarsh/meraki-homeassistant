@@ -57,11 +57,11 @@ def test_client_status_sensor(mock_coordinator):
     assert sensor1.extra_state_attributes["manufacturer"] == "Apple"
     assert sensor1.extra_state_attributes["usage_sent"] == 100
 
-    # Verify DeviceInfo
+    # Verify DeviceInfo (no deprecated via_device; via_device_id resolved when registered)
     assert sensor1.device_info.identifiers == {(DOMAIN, "00:11:22:33:44:55")}
     assert sensor1.device_info.name == "Meraki My Laptop"
     assert sensor1.device_info.model == "Client"
-    assert sensor1.device_info.via_device == (DOMAIN, "Q2XX-XXXX-XXXX")
+    assert sensor1.device_info.via_device_id is not (DOMAIN, "Q2XX-XXXX-XXXX")
 
     # Test Offline Client
     sensor2 = MerakiClientStatusSensor(mock_coordinator, client2_data, config_entry)

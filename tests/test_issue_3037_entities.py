@@ -70,21 +70,30 @@ def test_meraki_entity_availability_and_no_log_spam(
             assert entity.available is False
     assert len(caplog.records) == 0
 
-    # Transition logs exactly once via _handle_coordinator_update
-    with caplog.at_level(logging.INFO):
+    # Transition logs exactly once at DEBUG via _handle_coordinator_update (no WARNING spam)
+    with caplog.at_level(logging.DEBUG):
         entity._handle_coordinator_update()
         entity._handle_coordinator_update()
-    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warnings) == 1
+    unavailable_logs = [
+        r
+        for r in caplog.records
+        if r.levelno == logging.DEBUG and "is unavailable" in r.message
+    ]
+    assert len(unavailable_logs) == 1
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
-    # Recovery logs once
+    # Recovery logs once at DEBUG
     coordinator.last_update_success = True
     caplog.clear()
-    with caplog.at_level(logging.INFO):
+    with caplog.at_level(logging.DEBUG):
         entity._handle_coordinator_update()
         entity._handle_coordinator_update()
-    infos = [r for r in caplog.records if r.levelno == logging.INFO]
-    assert len(infos) == 1
+    recovery_logs = [
+        r
+        for r in caplog.records
+        if r.levelno == logging.DEBUG and "is back online" in r.message
+    ]
+    assert len(recovery_logs) == 1
 
     # Removed device does NOT fall back to stale startup _device snapshot
     coordinator.data = {"devices_by_serial": {}}
