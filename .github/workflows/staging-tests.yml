@@ -378,14 +378,6 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Full HA Log Artifact
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: home-assistant-debug-logs
-          path: full_ha_log.txt
-          retention-days: 3
-
       - name: Audit Entity States
         run: |
           set -o pipefail
@@ -435,12 +427,15 @@ jobs:
           LOG_FILE=""
           if [ -f "full_ha_log.txt" ]; then
             LOG_FILE="full_ha_log.txt"
-          elif [ -f "${{ env.HA_CONFIG_DIR }}/home-assistant.log" ]; then
+          elif sudo test -f "${{ env.HA_CONFIG_DIR }}/home-assistant.log"; then
             sudo cp "${{ env.HA_CONFIG_DIR }}/home-assistant.log" ./full_ha_log_failure.txt
+            sudo chmod a+r ./full_ha_log_failure.txt
             LOG_FILE="./full_ha_log_failure.txt"
           fi
 
           if [ -n "$LOG_FILE" ]; then
+            echo "--- Last 50 lines of $LOG_FILE ---"
+            tail -n 50 "$LOG_FILE"
             {
               echo "ERROR_LOGS<<EOF"
               echo "--- Last 50 lines of $LOG_FILE ---"
@@ -448,6 +443,15 @@ jobs:
               echo "EOF"
             } >> "$GITHUB_ENV"
           fi
+
+      - name: Upload Full HA Log Artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-assistant-debug-logs
+          path: full_ha_log*.txt
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Create Issue on Failure
         if: failure()

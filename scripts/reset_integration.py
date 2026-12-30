@@ -52,12 +52,33 @@ async def _delete_entries(
     url = f"{HA_URL}/api/config/config_entries/entry"
     for entry in entries:
         entry_id = entry["entry_id"]
-        logger.info(f"Removing existing Meraki HA configuration ({entry_id}).")
+        logger.info("Removing existing Meraki HA configuration (%s).", entry_id)
         async with session.delete(f"{url}/{entry_id}") as del_resp:
             if del_resp.status != 200:
-                logger.error(f"Failed to delete entry: {del_resp.status}")
+                body = await del_resp.text()
+                logger.error(
+                    "Failed to delete entry %s: %s - %s",
+                    entry_id,
+                    del_resp.status,
+                    body,
+                )
                 return False
     return True
+
+
+async def _delete_with_restart_fallback(session: aiohttp.ClientSession) -> bool:
+    """Delete existing entries, restarting HA once first if stale code causes failure."""
+    if await delete_existing_entries(session):
+        return True
+
+    logger.warning(
+        "Initial entry deletion failed (likely stale in-memory code after rsync). "
+        "Restarting Home Assistant to load updated integration code and retrying..."
+    )
+    if not await restart_homeassistant(session):
+        return False
+
+    return await delete_existing_entries(session)
 
 
 async def delete_existing_entries(session: aiohttp.ClientSession) -> bool:
@@ -91,7 +112,7 @@ async def _send_restart_command(session: aiohttp.ClientSession) -> bool:
             logger.error(f"Restart command failed: {resp.status}")
             return False
 
-    except (aiohttp.ClientError, asyncio.TimeoutError):
+    except aiohttp.ClientError, TimeoutError:
         # Connection violently dropping is the ultimate proof it is restarting
         logger.warning("Connection dropped. Restart is in progress.")
         return True
@@ -114,7 +135,7 @@ async def _wait_for_restart(session: aiohttp.ClientSession) -> bool:
                     # Wait a little longer for components to initialize
                     await asyncio.sleep(15)
                     return True
-        except (aiohttp.ClientError, asyncio.TimeoutError):
+        except aiohttp.ClientError, TimeoutError:
             pass
 
         if i % 3 == 0:
@@ -197,6 +218,9 @@ async def _check_components_and_safe_mode(
         return False
 
 
+MAX_FLOW_STEPS = 10
+
+
 async def _start_config_flow(session: aiohttp.ClientSession) -> dict[str, Any] | None:
     """Initiate the configuration flow for meraki_ha."""
     flow_url = f"{HA_URL}/api/config/config_entries/flow"
@@ -206,10 +230,37 @@ async def _start_config_flow(session: aiohttp.ClientSession) -> dict[str, Any] |
     async with session.post(flow_url, json=payload) as resp:
         # Accept both 200 (OK) and 201 (Created) as successful responses
         if resp.status not in (200, 201):
-            logger.error(f"Failed to start config flow: {resp.status}")
-            logger.debug(await resp.text())
+            logger.error(
+                "Failed to start config flow: %s - %s",
+                resp.status,
+                await resp.text(),
+            )
             return None
         return await resp.json()  # type: ignore
+
+
+def _extract_select_option_values(field: dict[str, Any]) -> list[str]:
+    """Extract selectable option values from a HA select selector schema field."""
+    selector_cfg = field.get("selector", {}).get("select", {})
+    options = selector_cfg.get("options", [])
+    return [
+        str(option["value"]) if isinstance(option, dict) else str(option)
+        for option in options
+    ]
+
+
+def _resolve_field_value(field: dict[str, Any], step_id: str) -> tuple[bool, Any]:
+    """Resolve the value for a single config flow schema field."""
+    field_name = field["name"]
+    if field_name == "api_key":
+        return True, MERAKI_API_KEY
+    if field_name == "organization_id":
+        return True, MERAKI_ORG_ID
+    if field_name == "enabled_networks" or step_id == "networks":
+        return True, _extract_select_option_values(field)
+    if "default" in field:
+        return True, field["default"]
+    return False, None
 
 
 def _build_form_payload(step_id: str, current_step: dict[str, Any]) -> dict[str, Any]:
@@ -219,24 +270,19 @@ def _build_form_payload(step_id: str, current_step: dict[str, Any]) -> dict[str,
     # 1. Fill explicitly based on known step progression
     if step_id == "user":
         payload["api_key"] = MERAKI_API_KEY
-    elif step_id in ("select_org", "organization"):
+    elif step_id in ("org", "select_org", "organization"):
         payload["organization_id"] = MERAKI_ORG_ID
 
     # 2. Inspect the schema to dynamically catch fields and fill defaults
     for field in current_step.get("data_schema", []):
         field_name = field["name"]
-
-        # Don't overwrite if we already set it above
-        if field_name not in payload:
-            # Catch-all in case the step_id is named something unexpected
-            if field_name == "api_key":
-                payload["api_key"] = MERAKI_API_KEY
-            elif field_name == "organization_id":
-                payload["organization_id"] = MERAKI_ORG_ID
-            elif "default" in field:
-                payload[field_name] = field["default"]
-            else:
-                logger.warning(f"Required field '{field_name}' has no default value.")
+        if field_name in payload:
+            continue
+        found, value = _resolve_field_value(field, step_id)
+        if found:
+            payload[field_name] = value
+        else:
+            logger.warning("Required field '%s' has no default value.", field_name)
 
     return payload
 
@@ -245,19 +291,26 @@ async def _handle_form_step(
     session: aiohttp.ClientSession, current_step: dict[str, Any], flow_id: str
 ) -> dict[str, Any] | None:
     """Handle a form step in the configuration flow."""
-    step_id = current_step.get("step_id")
-    logger.info(f"ℹ️ Received form step: {step_id}")
+    step_id = str(current_step.get("step_id") or "")
+    logger.info("ℹ️ Received form step: %s", step_id)
 
     payload = _build_form_payload(step_id, current_step)
 
     submit_url = f"{HA_URL}/api/config/config_entries/flow/{flow_id}"
     logger.info(
-        f"POST {submit_url} for step {step_id} with payload keys: {list(payload.keys())}"
+        "POST %s for step %s with payload keys: %s",
+        submit_url,
+        step_id,
+        list(payload.keys()),
     )
     async with session.post(submit_url, json=payload) as resp:
         if resp.status != 200:
-            logger.error(f"Failed to submit step {step_id}: {resp.status}")
-            logger.debug(await resp.text())
+            logger.error(
+                "Failed to submit step %s: %s - %s",
+                step_id,
+                resp.status,
+                await resp.text(),
+            )
             return None
         return await resp.json()  # type: ignore
 
@@ -268,18 +321,8 @@ async def _handle_step_abort(current_step: dict[str, Any]) -> bool:
     if reason == "already_configured":
         logger.info("Integration is already configured.")
         return True
-    logger.error(f"Flow aborted: {current_step}")
+    logger.error("Flow aborted: %s", current_step)
     return False
-
-
-async def _handle_step_form(
-    session: aiohttp.ClientSession, current_step: dict[str, Any], flow_id: str
-) -> dict[str, Any] | None:
-    """Handle a form step and return the next step, or None if failed."""
-    next_step = await _handle_form_step(session, current_step, flow_id)
-    if next_step is None:
-        return None
-    return next_step
 
 
 async def _process_single_flow_step(
@@ -294,13 +337,19 @@ async def _process_single_flow_step(
     if step_type == "abort":
         return True, await _handle_step_abort(current_step), None
     if step_type == "form":
-        next_step = await _handle_step_form(session, current_step, flow_id)
+        if errors := current_step.get("errors"):
+            logger.error(
+                "Config flow step '%s' returned errors: %s",
+                current_step.get("step_id"),
+                errors,
+            )
+            return True, False, None
+        next_step = await _handle_form_step(session, current_step, flow_id)
         if next_step is None:
             return True, False, None
         return False, False, next_step
 
-    logger.error(f"FAILED: Unexpected response type: {step_type}")
-    logger.debug(f"Response: {current_step}")
+    logger.error("FAILED: Unexpected response type: %s (%s)", step_type, current_step)
     return True, False, None
 
 
@@ -309,7 +358,7 @@ async def _process_flow_steps(
 ) -> bool:
     """Process the steps of the configuration flow."""
     current_step = initial_step
-    while True:
+    for _ in range(MAX_FLOW_STEPS):
         is_done, success, next_step = await _process_single_flow_step(
             session, current_step, flow_id
         )
@@ -317,6 +366,9 @@ async def _process_flow_steps(
             return success
         if next_step is not None:
             current_step = next_step
+
+    logger.error("Config flow exceeded maximum step limit (%s).", MAX_FLOW_STEPS)
+    return False
 
 
 async def add_integration(session: aiohttp.ClientSession) -> bool:
@@ -355,9 +407,9 @@ async def main() -> None:
         if not await _check_components_and_safe_mode(session):
             logger.warning("Continuing despite verification warnings...")
 
-        # Step 2: Delete
+        # Step 2: Delete (restarting once first if stale in-memory code fails unload)
         logger.info("--- Step 2: Delete Existing Entry ---")
-        if not await delete_existing_entries(session):
+        if not await _delete_with_restart_fallback(session):
             logger.error("Failed to delete existing entries.")
             sys.exit(1)
 

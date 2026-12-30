@@ -7,7 +7,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.typing import UNDEFINED
+from homeassistant.helpers.typing import Undefined
 
 from ...coordinators import MerakiSensorCoordinator as MerakiDataCoordinator
 from ...core.models.device import MerakiDevice
@@ -30,7 +30,7 @@ class MerakiMtBinarySensor(MerakiBinarySensor):
         self._device = device
         self.entity_description = entity_description
         self._attr_has_entity_name = True
-        if self.entity_description.name is not UNDEFINED:
+        if self.entity_description.name is not Undefined:
             self._attr_name = cast(str | None, self.entity_description.name)
 
     @callback
