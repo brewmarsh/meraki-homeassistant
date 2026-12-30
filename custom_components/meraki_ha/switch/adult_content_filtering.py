@@ -14,6 +14,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from custom_components.meraki_ha.const.integration import DOMAIN
 
 from ..coordinators import MerakiSwitchCoordinator
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,6 +43,8 @@ class MerakiAdultContentFilteringSwitch(MerakiEntity, SwitchEntity):
             key="adult_content_filtering",
             name=f"{network_name} SSID {ssid['name']} Adult Content Filtering",
         )
+        self._attr_is_on: bool = False
+        self._update_internal_state()
 
     @property
     def _network_id(self) -> str:
@@ -68,15 +71,16 @@ class MerakiAdultContentFilteringSwitch(MerakiEntity, SwitchEntity):
             identifiers={(DOMAIN, f"network_{self._network_id}")},
         )
 
-    @property
-    def is_on(self) -> bool:
-        """Return true if the switch is on."""
-        ssid_data = self.coordinator.get_ssid(
-            self._ssid["networkId"], self._ssid["number"]
+    def _update_internal_state(self) -> None:
+        """Sync internal state from coordinator unless a pending update is active."""
+        if self.unique_id and self.coordinator.is_pending(self.unique_id):
+            return
+        ssid_data = self.coordinator.get_ssid(self._network_id, self._ssid_number)
+        self._attr_is_on = (
+            bool(ssid_data.get("adultContentFilteringEnabled", False))
+            if ssid_data
+            else False
         )
-        if not ssid_data:
-            return False
-        return ssid_data.get("adultContentFilteringEnabled", False)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the entity on."""
@@ -87,15 +91,26 @@ class MerakiAdultContentFilteringSwitch(MerakiEntity, SwitchEntity):
         await self._async_update_adult_content_filtering(False)
 
     async def _async_update_adult_content_filtering(self, enabled: bool) -> None:
-        """Update the adult content filtering setting."""
-        await self._client.wireless.update_network_wireless_ssid(
-            network_id=self._ssid["networkId"],
-            number=self._ssid["number"],
-            adultContentFilteringEnabled=enabled,
+        """Update the adult content filtering setting with optimistic UI."""
+
+        async def _call() -> None:
+            await self._client.wireless.update_network_wireless_ssid(
+                network_id=self._network_id,
+                number=self._ssid_number,
+                adultContentFilteringEnabled=enabled,
+            )
+            await self.coordinator.async_request_refresh()
+
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            enabled,
+            _call,
+            f"updating adult content filtering for SSID {self._ssid_number}",
         )
-        await self.coordinator.async_request_refresh()
 
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        self._update_internal_state()
         self.async_write_ha_state()

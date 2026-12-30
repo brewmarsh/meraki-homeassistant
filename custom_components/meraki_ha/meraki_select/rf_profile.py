@@ -1,5 +1,7 @@
 """Select entity for controlling Meraki RF Profiles."""
 
+from __future__ import annotations
+
 import logging
 from typing import Any
 
@@ -7,13 +9,13 @@ from homeassistant.components.select import SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.meraki_ha.const.integration import DOMAIN
 
 from ..coordinators import MerakiMainCoordinator
 from ..core.api import MerakiApiClientProtocol
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiSelect
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,8 +25,8 @@ class MerakiRFProfileSelect(MerakiSelect):
     """Representation of a Meraki RF Profile select entity."""
 
     coordinator: MerakiMainCoordinator
-    entity_category = EntityCategory.CONFIG
-    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_has_entity_name = False
 
     def __init__(
         self,
@@ -42,9 +44,6 @@ class MerakiRFProfileSelect(MerakiSelect):
         self._ssid_number = ssid_data["number"]
         self._ssid_name = ssid_data.get("name")
 
-        # Set has_entity_name to False to allow custom prefixed naming as requested
-        self._attr_has_entity_name = False
-
         self.entity_description = SelectEntityDescription(
             key=f"{self._network_id}ssid{self._ssid_number}_rf_profile",
             name="RF profile",
@@ -58,9 +57,8 @@ class MerakiRFProfileSelect(MerakiSelect):
             f"meraki-network-{self._network_id}-ssid-{self._ssid_number}-rf-profile"
         )
         self._attr_options: list[str] = []
+        self._attr_current_option: str | None = None
         self._update_internal_state()
-
-    # ### Entity Logic
 
     @property
     def device_info(self) -> DeviceInfo | None:
@@ -83,13 +81,10 @@ class MerakiRFProfileSelect(MerakiSelect):
         self.async_write_ha_state()
 
     def _update_internal_state(self) -> None:
-        """Update the internal state of the select entity."""
-        # ### Data Mapping
+        """Update options and selected RF profile unless pending."""
         options = ["None"]
-        current_option = "None"
-
+        profile_map: dict[str, str] = {}
         if self.coordinator.data:
-            # Get available RF profiles for this network
             rf_profiles = self.coordinator.data.get("rf_profiles", {}).get(
                 self._network_id, []
             )
@@ -98,27 +93,24 @@ class MerakiRFProfileSelect(MerakiSelect):
             }
             options.extend(sorted(profile_map.keys()))
 
-            # Get current RF profile for this SSID
-            # We need to find the SSID in the latest coordinator data
-            current_ssid = self.coordinator.get_ssid(
-                self._network_id, int(self._ssid_number)
-            )
-            if current_ssid:
-                current_profile_id = current_ssid.get("rfProfileId")
-                if current_profile_id:
-                    # Find name from ID
-                    for name, prof_id in profile_map.items():
-                        if prof_id == current_profile_id:
-                            current_option = name
-                            break
-
-        self._attr_current_option = current_option
         self._attr_options = options
+        if self.unique_id and self.coordinator.is_pending(self.unique_id):
+            return
+
+        current_option = "None"
+        current_ssid = self.coordinator.get_ssid(
+            self._network_id, int(self._ssid_number)
+        )
+        if current_ssid and (profile_id := current_ssid.get("rfProfileId")):
+            for name, prof_id in profile_map.items():
+                if prof_id == profile_id:
+                    current_option = name
+                    break
+        self._attr_current_option = current_option
 
     async def async_select_option(self, option: str) -> None:
-        """Change the selected option."""
-        # ### Data Mapping
-        rf_profiles = self.coordinator.data.get("rf_profiles", {}).get(
+        """Change the selected RF profile with optimistic UI and rollback."""
+        rf_profiles = (self.coordinator.data or {}).get("rf_profiles", {}).get(
             self._network_id, []
         )
         profile_id = None
@@ -127,25 +119,18 @@ class MerakiRFProfileSelect(MerakiSelect):
                 (p["id"] for p in rf_profiles if p.get("name") == option), None
             )
 
-        try:
-            # Preparing update call
-            update_params = {"rfProfileId": profile_id}
+        async def _call() -> None:
             await self._meraki_client.wireless.update_network_wireless_ssid(
                 network_id=self._network_id,
                 number=self._ssid_number,
-                **update_params,
+                rfProfileId=profile_id,
             )
-            self._attr_current_option = option
-            self.async_write_ha_state()
             await self.coordinator.async_request_refresh()
-        except Exception as e:
-            _LOGGER.error(
-                "Failed to set RF profile to '%s' for SSID %s on network %s: %s",
-                option,
-                self._ssid_number,
-                self._network_id,
-                e,
-            )
-            raise HomeAssistantError(
-                f"Failed to set RF profile to '{option}': {e}"
-            ) from e
+
+        await async_optimistic_update(
+            self,
+            "_attr_current_option",
+            option,
+            _call,
+            f"setting RF profile to '{option}' for SSID {self._ssid_number}",
+        )

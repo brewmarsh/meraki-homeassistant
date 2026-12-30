@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
 
 from ...coordinators import MerakiCameraCoordinator
 from ...core.models.device import MerakiDevice
@@ -53,5 +54,8 @@ class MerakiSnapshotButton(MerakiEntity, ButtonEntity):
                 _LOGGER.info("Snapshot URL for %s: %s", serial, url)
             else:
                 _LOGGER.warning("Failed to get snapshot URL for %s", serial)
-        except Exception as e:
-            _LOGGER.error("Error generating snapshot for %s: %s", serial, e)
+        except Exception as err:
+            _LOGGER.error("Error generating snapshot for %s: %s", serial, err)
+            raise HomeAssistantError(
+                f"Failed to generate snapshot for {serial}: {err}"
+            ) from err

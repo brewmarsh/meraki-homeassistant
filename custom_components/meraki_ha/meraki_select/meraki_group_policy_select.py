@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.select import SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiSelect
 
 if TYPE_CHECKING:
@@ -22,6 +23,8 @@ _LOGGER = logging.getLogger(__name__)
 
 class MerakiGroupPolicySelect(MerakiSelect):
     """Representation of a Meraki Group Policy select entity for an SSID."""
+
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
@@ -47,7 +50,8 @@ class MerakiGroupPolicySelect(MerakiSelect):
         self._attr_unique_id = (
             f"meraki-ssid-{self._network_id}-{self._ssid_number}-group-policy"
         )
-        self._update_options()
+        self._attr_current_option: str | None = None
+        self._update_internal_state()
 
     @property
     def device_info(self) -> DeviceInfo | None:
@@ -67,74 +71,73 @@ class MerakiGroupPolicySelect(MerakiSelect):
     def _update_options(self) -> None:
         """Update available options from group policies."""
         policies = self._get_group_policies()
-        # Default Meraki policies for SSIDs
         options = ["Allowed", "Blocked"]
         for policy in policies:
             if name := policy.get("name"):
                 options.append(name)
         self._attr_options = options
 
-    @property
-    def current_option(self) -> str | None:
-        """Return the current selected option."""
+    def _resolve_current_option(self) -> str | None:
+        """Compute current option from coordinator SSID data."""
+        if not self._network_id or self._ssid_number is None:
+            return None
         ssid_data = self.coordinator.get_ssid(self._network_id, self._ssid_number)
         if not ssid_data:
             return None
 
         default_policy = ssid_data.get("defaultPolicy")
-        if default_policy in ["Allowed", "Blocked"]:
+        if default_policy in ("Allowed", "Blocked"):
             return default_policy
 
         if default_policy == "Group policy":
             group_policy_id = ssid_data.get("groupPolicyId")
-            policies = self._get_group_policies()
-            for policy in policies:
+            for policy in self._get_group_policies():
                 if str(policy.get("groupPolicyId")) == str(group_policy_id):
                     return policy.get("name")
 
-        return "Allowed"  # Default fallback
+        return "Allowed"
+
+    def _update_internal_state(self) -> None:
+        """Update options and selected value unless a pending update is active."""
+        self._update_options()
+        if self.unique_id and self.coordinator.is_pending(self.unique_id):
+            return
+        self._attr_current_option = self._resolve_current_option()
 
     async def async_select_option(self, option: str) -> None:
-        """Change the selected option."""
+        """Change the selected option with optimistic UI and rollback."""
         payload: dict[str, Any] = {}
 
-        if option == "Allowed":
-            payload["defaultPolicy"] = "Allowed"
-        elif option == "Blocked":
-            payload["defaultPolicy"] = "Blocked"
+        if option in ("Allowed", "Blocked"):
+            payload["defaultPolicy"] = option
         else:
-            # Must be a group policy name
-            policies = self._get_group_policies()
             selected_policy = next(
-                (p for p in policies if p.get("name") == option), None
+                (p for p in self._get_group_policies() if p.get("name") == option),
+                None,
             )
             if not selected_policy:
                 raise ValueError(f"Invalid option: {option}")
-
             payload["defaultPolicy"] = "Group policy"
             payload["groupPolicyId"] = selected_policy["groupPolicyId"]
 
-        try:
+        async def _call() -> None:
             await self._meraki_client.wireless.update_network_wireless_ssid(
-                network_id=self._network_id,
-                number=self._ssid_number,
+                network_id=str(self._network_id),
+                number=str(self._ssid_number),
                 **payload,
             )
-            # Update coordinator data optimistically or request refresh
             await self.coordinator.async_request_refresh()
-        except Exception as e:
-            _LOGGER.error(
-                "Failed to set group policy to '%s' for SSID %s: %s",
-                option,
-                self._ssid_name,
-                e,
-            )
-            raise HomeAssistantError(
-                f"Failed to set group policy to '{option}': {e}"
-            ) from e
+
+        await async_optimistic_update(
+            self,
+            "_attr_current_option",
+            option,
+            _call,
+            f"setting group policy to '{option}' for SSID {self._ssid_name}",
+        )
 
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
-        self._update_options()
+        self._update_internal_state()
         self.async_write_ha_state()

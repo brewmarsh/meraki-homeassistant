@@ -6,6 +6,7 @@ import logging
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
 
 from ...coordinators import MerakiSensorCoordinator
 from ...core.api import MerakiApiClientProtocol
@@ -48,8 +49,11 @@ class MerakiMt15RefreshDataButton(MerakiEntity, ButtonEntity):
             _LOGGER.debug(
                 "Successfully triggered refresh for MT15 sensor %s", self._serial
             )
-        except Exception as e:
-            _LOGGER.error("Error refreshing MT15 data for %s: %s", self._serial, e)
+        except Exception as err:
+            _LOGGER.error("Error refreshing MT15 data for %s: %s", self._serial, err)
+            raise HomeAssistantError(
+                f"Failed to refresh MT15 data for {self._serial}: {err}"
+            ) from err
 
     @property
     def available(self) -> bool:

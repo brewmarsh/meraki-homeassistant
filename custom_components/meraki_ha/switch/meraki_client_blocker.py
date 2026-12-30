@@ -1,5 +1,7 @@
 """Switch entity for blocking/unblocking Meraki clients."""
 
+from __future__ import annotations
+
 import logging
 from typing import Any
 
@@ -11,6 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from ..core.coordinators.ssid_firewall_coordinator import SsidFirewallCoordinator
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiSwitch
 from ..helpers.device_info_helpers import resolve_device_info
 
@@ -20,8 +23,9 @@ _LOGGER = logging.getLogger(__name__)
 class MerakiClientBlockerSwitch(MerakiSwitch):
     """Representation of a Meraki Client Blocker switch entity."""
 
-    entity_category = EntityCategory.CONFIG
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_has_entity_name = True
+    coordinator: SsidFirewallCoordinator
 
     def __init__(
         self,
@@ -44,8 +48,6 @@ class MerakiClientBlockerSwitch(MerakiSwitch):
 
         self._attr_unique_id = f"meraki-client-{self._client_mac}-blocker"
         self._update_internal_state()
-
-    coordinator: SsidFirewallCoordinator
 
     @property
     def device_info(self) -> DeviceInfo | None:
@@ -70,60 +72,44 @@ class MerakiClientBlockerSwitch(MerakiSwitch):
 
     def _update_internal_state(self) -> None:
         """Update the internal state of the switch based on client policy."""
-        if self.coordinator.is_pending(self.entity_description.key):
+        if (self.unique_id and self.coordinator.is_pending(self.unique_id)) or (
+            self.coordinator.is_pending(self.entity_description.key)
+        ):
             return
 
-        # Default to client_data policy or Normal if not known
         device_policy = self._client_data.get("devicePolicy", "Normal")
-
         if self.coordinator.data:
-            clients = self.coordinator.data.get("clients", [])
-            for client in clients:
+            for client in self.coordinator.data.get("clients", []):
                 if client.get("mac") == self._client_mac:
                     device_policy = client.get("devicePolicy", "Normal")
                     break
 
-        # ON = Normal (Internet Allowed), OFF = Blocked
         self._attr_is_on = device_policy == "Normal"
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on (unblock the client)."""
         if not self._network_id:
             raise HomeAssistantError("Network ID is not available.")
-
-        old_state = self._attr_is_on
-        self._attr_is_on = True
-        self.async_write_ha_state()
-
-        try:
-            await self.coordinator.async_unblock_client(
-                self._client_mac, self._network_id
-            )
-        except Exception as e:
-            self._attr_is_on = old_state
-            self.async_write_ha_state()
-            _LOGGER.error("Failed to unblock client %s: %s", self._client_mac, e)
-            raise HomeAssistantError(
-                f"Failed to allow internet for {self._client_mac}: {e}"
-            ) from e
+        network_id = self._network_id
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            True,
+            lambda: self.coordinator.async_unblock_client(
+                self._client_mac, network_id
+            ),
+            f"allowing internet for {self._client_mac}",
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off (block the client)."""
         if not self._network_id:
             raise HomeAssistantError("Network ID is not available.")
-
-        old_state = self._attr_is_on
-        self._attr_is_on = False
-        self.async_write_ha_state()
-
-        try:
-            await self.coordinator.async_block_client(
-                self._client_mac, self._network_id
-            )
-        except Exception as e:
-            self._attr_is_on = old_state
-            self.async_write_ha_state()
-            _LOGGER.error("Failed to block client %s: %s", self._client_mac, e)
-            raise HomeAssistantError(
-                f"Failed to block internet for {self._client_mac}: {e}"
-            ) from e
+        network_id = self._network_id
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            False,
+            lambda: self.coordinator.async_block_client(self._client_mac, network_id),
+            f"blocking internet for {self._client_mac}",
+        )

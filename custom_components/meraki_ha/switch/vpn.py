@@ -13,6 +13,7 @@ from homeassistant.core import callback
 from ..coordinators import MerakiSwitchCoordinator
 from ..core.entities.meraki_network_entity import MerakiNetworkEntity
 from ..core.models.network import MerakiNetwork
+from ..core.utils.optimistic import async_optimistic_update
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,16 +30,7 @@ class MerakiVPNSwitch(MerakiNetworkEntity, SwitchEntity):
         config_entry: ConfigEntry,
         network: MerakiNetwork,
     ) -> None:
-        """
-        Initialize the switch.
-
-        Args:
-        ----
-            coordinator: The data update coordinator.
-            config_entry: The config entry.
-            network: The network data.
-
-        """
+        """Initialize the switch."""
         super().__init__(coordinator, config_entry, network)
         self._attr_unique_id = f"vpn_{self._network_id}"
         self._attr_name = "Site-to-Site VPN"
@@ -53,12 +45,11 @@ class MerakiVPNSwitch(MerakiNetworkEntity, SwitchEntity):
                 self.unique_id,
             )
             return
-        if self._network_id and self._network_id in self.coordinator.data.get(
-            "vpn_status", {}
-        ):
-            vpn_status = self.coordinator.data["vpn_status"][self._network_id]
-            if vpn_status:
-                self._attr_is_on = vpn_status.mode != "none"
+        if not self.coordinator.data or not self._network_id:
+            return
+        vpn_status = self.coordinator.data.get("vpn_status", {}).get(self._network_id)
+        if vpn_status:
+            self._attr_is_on = vpn_status.mode != "none"
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -67,39 +58,33 @@ class MerakiVPNSwitch(MerakiNetworkEntity, SwitchEntity):
         self.async_write_ha_state()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """
-        Turn the switch on.
-
-        Args:
-        ----
-            **kwargs: Additional arguments.
-
-        """
-        self._attr_is_on = True
-        self.async_write_ha_state()
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-        if self._network_id:
-            await self.coordinator.api.appliance.update_vpn_status(
-                network_id=self._network_id,
+        """Turn the switch on."""
+        if not self._network_id:
+            return
+        network_id = self._network_id
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            True,
+            lambda: self.coordinator.api.appliance.update_vpn_status(
+                network_id=network_id,
                 mode="spoke",
-            )
+            ),
+            f"enabling Site-to-Site VPN for {network_id}",
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """
-        Turn the switch off.
-
-        Args:
-        ----
-            **kwargs: Additional arguments.
-
-        """
-        self._attr_is_on = False
-        self.async_write_ha_state()
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-        if self._network_id:
-            await self.coordinator.api.appliance.update_vpn_status(
-                network_id=self._network_id,
+        """Turn the switch off."""
+        if not self._network_id:
+            return
+        network_id = self._network_id
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            False,
+            lambda: self.coordinator.api.appliance.update_vpn_status(
+                network_id=network_id,
                 mode="none",
-            )
+            ),
+            f"disabling Site-to-Site VPN for {network_id}",
+        )

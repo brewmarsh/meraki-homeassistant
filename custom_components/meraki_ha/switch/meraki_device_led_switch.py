@@ -12,6 +12,7 @@ from homeassistant.core import callback
 
 from ..coordinators import MerakiSwitchCoordinator
 from ..core.models.device import MerakiDevice
+from ..core.utils.optimistic import async_optimistic_update
 from ..entity import MerakiEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,33 +39,31 @@ class MerakiDeviceLEDSwitch(MerakiEntity, SwitchEntity):
         self._config_entry = config_entry
         self._attr_unique_id = f"{self._device_serial}_led_control"
         self._attr_name = "LED Control"
-
         self._update_state()
 
     @callback
     def _update_state(self) -> None:
         """Update the state of the switch."""
-        # Prevent state overwrite during optimistic update
         if self.unique_id and self.coordinator.is_pending(self.unique_id):
             return
 
         device = self.device_data
-        # Handle both object and dictionary-style device data
         management_interface = None
         if device:
-            if isinstance(device, dict):
-                management_interface = device.get("management_interface")
-            else:
-                management_interface = getattr(device, "management_interface", None)
+            management_interface = (
+                device.get("management_interface")
+                if isinstance(device, dict)
+                else getattr(device, "management_interface", None)
+            )
 
         if management_interface:
-            # Handle both object and dictionary-style management_interface
-            if isinstance(management_interface, dict):
-                self._attr_is_on = management_interface.get("ledLights", True)
-            else:
-                self._attr_is_on = getattr(management_interface, "ledLights", True)
+            self._attr_is_on = (
+                management_interface.get("ledLights", True)
+                if isinstance(management_interface, dict)
+                else getattr(management_interface, "ledLights", True)
+            )
         else:
-            self._attr_is_on = True  # Default to on
+            self._attr_is_on = True
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -81,31 +80,20 @@ class MerakiDeviceLEDSwitch(MerakiEntity, SwitchEntity):
         await self._async_set_led_state(False)
 
     async def _async_set_led_state(self, enabled: bool) -> None:
-        """Update the LED state via API."""
+        """Update the LED state via API with optimistic UI and rollback."""
         if not self._device_serial:
             return
-
-        # Optimistic update
-        self._attr_is_on = enabled
-        self.async_write_ha_state()
-
-        if self.unique_id:
-            self.coordinator.register_pending_update(self.unique_id)
-
-        try:
-            await self.coordinator.api.devices.update_device_management_interface(
-                serial=self._device_serial,
+        serial = self._device_serial
+        await async_optimistic_update(
+            self,
+            "_attr_is_on",
+            enabled,
+            lambda: self.coordinator.api.devices.update_device_management_interface(
+                serial=serial,
                 ledLights=enabled,
-            )
-        except Exception as e:
-            _LOGGER.error(
-                "Failed to update LED state for %s: %s", self._device_serial, e
-            )
-            # Revert optimistic update
-            if self.unique_id:
-                self.coordinator.cancel_pending_update(self.unique_id)
-            self._update_state()
-            self.async_write_ha_state()
+            ),
+            f"updating LED state for {serial}",
+        )
 
     @property
     def available(self) -> bool:
