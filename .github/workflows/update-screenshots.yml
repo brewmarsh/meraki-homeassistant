@@ -3,7 +3,6 @@ name: 'docs: Update UI Screenshots'
 on:
   workflow_dispatch:
   schedule:
-    # Run every Sunday at midnight
     - cron: '0 0 * * 0'
 
 jobs:
@@ -20,8 +19,9 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14'
           cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
 
       - name: Install Dependencies
         run: |
@@ -29,7 +29,7 @@ jobs:
           pip install -r scripts/requirements.txt
 
       - name: Install Playwright Browsers
-        run: npx playwright install --with-deps chromium
+        run: python -m playwright install --with-deps chromium
 
       - name: Generate Screenshots
         env:
@@ -39,7 +39,7 @@ jobs:
         run: python scripts/generate_docs_screenshots.py
 
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           commit-message: 'docs: update UI screenshots'

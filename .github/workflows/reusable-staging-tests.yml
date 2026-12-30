@@ -17,19 +17,23 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Deploy to Test Server
-        uses: appleboy/ssh-action@v1.2.5
-        with:
-          host: ${{ secrets.SMOKE_TEST_SERVER_IP }}
-          username: ${{ secrets.SMOKE_TEST_SSH_USERNAME }}
-          key: ${{ secrets.SMOKE_TEST_SSH_KEY }}
-          script: |
-            rsync -avz --delete \
-              --exclude='.git/' \
-              --exclude='*.pyc' \
-              --exclude='__pycache__/' \
-              ${{ github.workspace }}/custom_components/meraki_ha/ \
-              /config/custom_components/meraki_ha/
+      - name: Deploy to Test Server via SSH rsync
+        env:
+          SSH_KEY: ${{ secrets.SMOKE_TEST_SSH_KEY }}
+          SSH_HOST: ${{ secrets.SMOKE_TEST_SERVER_IP }}
+          SSH_USER: ${{ secrets.SMOKE_TEST_SSH_USERNAME }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          rsync -avz --delete \
+            --exclude='.git/' \
+            --exclude='*.pyc' \
+            --exclude='__pycache__/' \
+            -e "ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes" \
+            "${GITHUB_WORKSPACE}/custom_components/meraki_ha/" \
+            "${SSH_USER}@${SSH_HOST}:/config/custom_components/meraki_ha/"
 
       - name: Restart Home Assistant
         uses: appleboy/ssh-action@v1.2.5
@@ -41,10 +45,12 @@ jobs:
             hass-cli service call homeassistant.restart
 
       - name: Wait for Home Assistant to be ready
+        env:
+          SMOKE_HOST: ${{ secrets.SMOKE_TEST_SERVER_IP }}
         run: |
           echo "Waiting for Home Assistant to restart..."
           for i in {1..30}; do
-            if curl -s "http://${{ secrets.SMOKE_TEST_SERVER_IP }}:8123/api/" > /dev/null; then
+            if curl -s "http://${SMOKE_HOST}:8123/api/" > /dev/null; then
               echo "Home Assistant is ready."
               exit 0
             fi
@@ -58,22 +64,23 @@ jobs:
           echo "Waiting 90 seconds for coordinators to fetch cloud data..."
           sleep 90
 
-      - name: Install Python Dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install homeassistant-ws requests
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.14'
+          enable-cache: true
 
       - name: Run Staging Test Probe
         id: probe
         run: |
           set -o pipefail
-          if ! python scripts/staging_test_probe.py 2>&1 | tee probe_output.txt; then
-            echo "FAILED_STEP_NAME=Run Staging Test Probe" >> $GITHUB_ENV
+          if ! uv run --with homeassistant-ws --with requests python scripts/staging_test_probe.py 2>&1 | tee probe_output.txt; then
+            echo "FAILED_STEP_NAME=Run Staging Test Probe" >> "$GITHUB_ENV"
             {
               echo "CI_ERROR_DETAILS<<EOF"
               tail -n 20 probe_output.txt
               echo "EOF"
-            } >> $GITHUB_ENV
+            } >> "$GITHUB_ENV"
             exit 1
           fi
         env:
@@ -84,13 +91,13 @@ jobs:
         id: logs
         run: |
           set -o pipefail
-          if ! python scripts/query_logs.py 2>&1 | tee query_logs_output.txt; then
-            echo "FAILED_STEP_NAME=Run Log Query" >> $GITHUB_ENV
+          if ! uv run --with requests python scripts/query_logs.py 2>&1 | tee query_logs_output.txt; then
+            echo "FAILED_STEP_NAME=Run Log Query" >> "$GITHUB_ENV"
             {
               echo "CI_ERROR_DETAILS<<EOF"
               tail -n 20 query_logs_output.txt
               echo "EOF"
-            } >> $GITHUB_ENV
+            } >> "$GITHUB_ENV"
             exit 1
           fi
         env:
@@ -99,13 +106,16 @@ jobs:
       - name: Create GitHub Issue on Failure
         if: failure()
         uses: actions/github-script@v9
+        env:
+          BRANCH_NAME: ${{ inputs.branch_name }}
         with:
           script: |
             try {
               const script = require('./scripts/generate_failure_issue.js');
               await script({github, context});
             } catch (e) {
-              const title = '🚨 Staging Test Failure: ' + '${{ inputs.branch_name }}';
+              const branchName = process.env.BRANCH_NAME || 'unknown';
+              const title = `🚨 Staging Test Failure: ${branchName}`;
               const failedStep = process.env.FAILED_STEP_NAME || 'Unknown Step';
               const errorDetails = process.env.CI_ERROR_DETAILS || 'No details captured.';
               const body = `### ❌ Failed Step: \`${failedStep}\`\n\n### 📋 Error Details\n\`\`\`text\n${errorDetails}\n\`\`\`\n\n[🔗 Run Details](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
@@ -115,6 +125,6 @@ jobs:
                 repo: context.repo.repo,
                 title: title,
                 body: body,
-                labels: ['bug', 'automated-ci', 'jules']
+                labels: ['bug', 'automated-ci']
               });
             }

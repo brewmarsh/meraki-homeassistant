@@ -1,10 +1,13 @@
 name: Release Pipeline
 
 on:
-  push:
+  workflow_run:
+    workflows: ['CI Quality Gate']
+    types: [completed]
     branches:
       - main
       - beta
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,63 +16,79 @@ permissions:
 jobs:
   release:
     name: 'Version & Release'
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.PAT_TOKEN }}
+          ref: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
-          python-version: '3.13'
+          python-version: '3.14'
           enable-cache: true
 
-      - name: Install bump-my-version
-        run: uv pip install --system bump-my-version
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Determine Version Bump
         id: bump_part
         run: |
-          # Use [major], [minor], [patch] from commit message if present
-          # Default to patch for beta, minor for main if no tags
           COMMIT_MSG=$(git log -1 --pretty=%B)
+          if [[ "$COMMIT_MSG" == *"[skip ci]"* ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
           if [[ "$COMMIT_MSG" == *"[major]"* ]]; then
-            echo "part=major" >> $GITHUB_OUTPUT
+            echo "part=major" >> "$GITHUB_OUTPUT"
           elif [[ "$COMMIT_MSG" == *"[minor]"* ]]; then
-            echo "part=minor" >> $GITHUB_OUTPUT
+            echo "part=minor" >> "$GITHUB_OUTPUT"
           else
-            echo "part=patch" >> $GITHUB_OUTPUT
+            echo "part=patch" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Bump Version
+        if: steps.bump_part.outputs.skip != 'true'
         run: |
-          uv run bump-my-version bump ${{ steps.bump_part.outputs.part }} --allow-dirty
+          uvx bump-my-version bump "${{ steps.bump_part.outputs.part }}" --allow-dirty
+
+      - name: Get New Version
+        id: get_version
+        if: steps.bump_part.outputs.skip != 'true'
+        run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('custom_components/meraki_ha/manifest.json'))['version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build Frontend
+        if: steps.bump_part.outputs.skip != 'true'
         working-directory: frontend
         run: |
           npm ci
           npm run build
 
       - name: Commit & Push Changes
+        if: steps.bump_part.outputs.skip != 'true'
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: 'chore(release): version bump to v${{ steps.get_version.outputs.version }} [skip ci]'
-          file_pattern: 'custom_components/meraki_ha/manifest.json package.json frontend/package.json .bumpversion.toml'
-
-      - name: Get New Version
-        id: get_version
-        run: |
-          VERSION=$(grep -Po '(?<="version": ")[^"]*' custom_components/meraki_ha/manifest.json)
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          file_pattern: 'custom_components/meraki_ha/manifest.json pyproject.toml package.json frontend/package.json .bumpversion.toml custom_components/meraki_ha/www/meraki-card.js'
 
       - name: Create Release
+        if: steps.bump_part.outputs.skip != 'true'
         uses: release-drafter/release-drafter@v7.7.0
         with:
           publish: true
           tag: v${{ steps.get_version.outputs.version }}
-          prerelease: ${{ github.ref_name == 'beta' }}
+          prerelease: ${{ (github.event.workflow_run.head_branch || github.ref_name) == 'beta' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

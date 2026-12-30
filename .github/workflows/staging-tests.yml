@@ -117,6 +117,32 @@ jobs:
           fi
           echo "Build artifact verified: meraki-card.js"
 
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install -y jq
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.14'
+          enable-cache: true
+
+      - name: Run Pytest with Coverage Gate (Pre-Deploy)
+        shell: bash
+        run: |
+          set -o pipefail
+          uv sync
+          if ! uv run pytest tests/ \
+            --cov=custom_components/meraki_ha \
+            --cov-report=term-missing \
+            --cov-fail-under=75 2>&1 | tee pytest_output.txt; then
+            echo "FAILED_STEP_NAME=Run Pytest with Coverage Gate" >> $GITHUB_ENV
+            {
+              echo "CI_ERROR_DETAILS<<EOF"
+              tail -n 20 pytest_output.txt
+              echo "EOF"
+            } >> $GITHUB_ENV
+            exit 1
+          fi
+
       - name: Copy files to staging (rsync)
         shell: bash
         env:
@@ -164,48 +190,11 @@ jobs:
               custom_components.meraki_ha: debug
           EOF
 
-      - name: Install jq
-        run: sudo apt-get update && sudo apt-get install -y jq
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-
-      - uses: astral-sh/setup-uv@v7
-        with:
-          python-version: '3.13'
-          enable-cache: true
-
-      - name: Generate BAML Client
-        shell: bash
-        run: |
-          set -o pipefail
-          uv run baml-cli generate
-
-      - name: Run Pytest with Coverage Gate
-        shell: bash
-        run: |
-          set -o pipefail
-          if ! uv run --with pytest-homeassistant-custom-component --with pytest-cov --with PyTurboJPEG --with "meraki==1.54.0" pytest tests/ \
-            --cov=custom_components/meraki_ha \
-            --cov-report=term-missing \
-            --cov-fail-under=75 2>&1 | tee pytest_output.txt; then
-            echo "FAILED_STEP_NAME=Run Pytest with Coverage Gate" >> $GITHUB_ENV
-            {
-              echo "CI_ERROR_DETAILS<<EOF"
-              tail -n 20 pytest_output.txt
-              echo "EOF"
-            } >> $GITHUB_ENV
-            exit 1
-          fi
-
       - name: Pre-boot Configuration Check
         shell: bash
         run: |
           set -o pipefail
-          # Use the configuration.yaml written in the previous step
-          # We need to make sure 'homeassistant' package is available
-          if ! uv run --with homeassistant hass --script check_config -c ${{ env.HA_CONFIG_DIR }} 2>&1 | tee config_check_output.txt; then
+          if ! uv run hass --script check_config -c ${{ env.HA_CONFIG_DIR }} 2>&1 | tee config_check_output.txt; then
             echo "FAILED_STEP_NAME=Pre-boot Configuration Check" >> $GITHUB_ENV
             {
               echo "CI_ERROR_DETAILS<<EOF"
