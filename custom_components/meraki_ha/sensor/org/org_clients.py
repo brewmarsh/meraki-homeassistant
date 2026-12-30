@@ -6,13 +6,10 @@ import logging
 
 from homeassistant.components.sensor import SensorStateClass
 from homeassistant.core import callback
-from homeassistant.helpers.device_registry import DeviceInfo
-
-from custom_components.meraki_ha.const.integration import DOMAIN
 
 from ...coordinators import MerakiMainCoordinator
-from ...core.utils.naming_utils import standardize_device_name
 from ...entity import MerakiSensor
+from ...helpers.device_info_helpers import resolve_organization_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,12 +43,7 @@ class MerakiOrganizationSSIDClientsSensor(MerakiSensor):
 
         self._attr_name = "SSID Clients"
         self._attr_unique_id = f"{org_id}_clients_ssid"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, org_id)},
-            name=standardize_device_name(org_name),
-            manufacturer="Cisco Meraki",
-            model="Organization",
-        )
+        self._attr_device_info = resolve_organization_device_info(org_id, org_name)
 
         # Initialize value from coordinator data if available
         self._update_internal_state()
@@ -100,12 +92,7 @@ class MerakiOrganizationWirelessClientsSensor(MerakiSensor):
 
         self._attr_name = "Wireless Clients"
         self._attr_unique_id = f"{org_id}_clients_wireless"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, org_id)},
-            name=standardize_device_name(org_name),
-            manufacturer="Cisco Meraki",
-            model="Organization",
-        )
+        self._attr_device_info = resolve_organization_device_info(org_id, org_name)
 
         self._update_internal_state()
 
@@ -153,12 +140,7 @@ class MerakiOrganizationApplianceClientsSensor(MerakiSensor):
 
         self._attr_name = "Appliance Clients"
         self._attr_unique_id = f"{org_id}_clients_appliance"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, org_id)},
-            name=standardize_device_name(org_name),
-            manufacturer="Cisco Meraki",
-            model="Organization",
-        )
+        self._attr_device_info = resolve_organization_device_info(org_id, org_name)
 
         self._update_internal_state()
 

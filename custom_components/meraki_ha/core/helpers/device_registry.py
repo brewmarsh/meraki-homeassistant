@@ -9,6 +9,8 @@ from homeassistant.helpers import device_registry as dr
 
 from custom_components.meraki_ha.const.integration import DOMAIN
 
+from ..utils.naming_utils import standardize_device_name
+
 _LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -23,39 +25,30 @@ def async_ensure_network_devices_exist(
     config_entry: ConfigEntry,
     networks: list[MerakiNetwork | dict[str, Any]],
 ) -> None:
-    """Pre-register network devices in the device registry.
-
-    This ensures that entities linking to these networks via via_device
-    don't trigger warnings about non-existing devices.
-
-    Args:
-    ----
-        hass: The Home Assistant instance.
-        config_entry: The config entry.
-        networks: The list of networks (as objects or dicts) to ensure exist.
-
-    """
+    """Pre-register canonical Virtual Controller network devices in the registry."""
     device_registry = dr.async_get(hass)
 
     for network in networks:
         if isinstance(network, dict):
             network_id = network.get("id")
-            network_name = network.get("name")
+            raw_name = network.get("name") or "Unknown Network"
         else:
             network_id = network.id
-            network_name = network.name
+            raw_name = network.name or "Unknown Network"
 
         if not network_id:
             continue
 
-        # Canonical Name Policy: [Network] Prefix
-        if network_name and not network_name.startswith("[Network] "):
-            network_name = f"[Network] {network_name}"
+        name = raw_name if str(raw_name).startswith("Site: ") else f"Site: {raw_name}"
 
         device_registry.async_get_or_create(
             config_entry_id=config_entry.entry_id,
             identifiers={(DOMAIN, f"network_{network_id}")},
-            name=network_name,
+            name=standardize_device_name(name),
             manufacturer="Cisco Meraki",
-            model="Meraki Network",
+            model="Network Controller Service",
+            entry_type=dr.DeviceEntryType.SERVICE,
+            configuration_url=(
+                f"https://dashboard.meraki.com/gen/n/{network_id}/manage/nodes"
+            ),
         )

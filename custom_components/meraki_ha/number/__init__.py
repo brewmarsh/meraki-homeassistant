@@ -7,7 +7,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from custom_components.meraki_ha.const.integration import DOMAIN
-from custom_components.meraki_ha.const.platform import PLATFORM_NUMBER
 from custom_components.meraki_ha.types import MerakiRuntimeData
 
 from .setup_helpers import async_setup_numbers
@@ -43,8 +42,3 @@ async def async_setup_entry(
         )
 
     return True
-
-
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, [PLATFORM_NUMBER])

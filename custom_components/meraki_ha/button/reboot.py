@@ -1,17 +1,13 @@
-"""
-Meraki-HA button platform.
-
-This module defines the MerakiRebootButton class, a generic button entity
-for rebooting Meraki devices.
-"""
+"""Meraki reboot button entity."""
 
 from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
 
-from homeassistant.components.button import ButtonEntity
+from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 
 from ..const.device import DEFAULT_CAPS, DEVICE_CAPABILITIES
@@ -25,8 +21,26 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
+def _resolve_capabilities(model: str) -> list[str]:
+    """Resolve static capabilities by exact or longest prefix match."""
+    if not model:
+        return DEFAULT_CAPS
+    if model in DEVICE_CAPABILITIES:
+        return DEVICE_CAPABILITIES[model]
+    base_model = model.split("-")[0].split(" ")[0]
+    if base_model in DEVICE_CAPABILITIES:
+        return DEVICE_CAPABILITIES[base_model]
+    for prefix in sorted(DEVICE_CAPABILITIES, key=len, reverse=True):
+        if model.startswith(prefix):
+            return DEVICE_CAPABILITIES[prefix]
+    return DEFAULT_CAPS
+
+
 class MerakiRebootButton(MerakiEntity, ButtonEntity):
     """A button to reboot a Meraki device."""
+
+    _attr_device_class = ButtonDeviceClass.RESTART
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
@@ -41,50 +55,24 @@ class MerakiRebootButton(MerakiEntity, ButtonEntity):
         self._device = device
         self._config_entry = config_entry
         self._attr_name = "Reboot"
+        if serial := getattr(device, "serial", None):
+            self._attr_unique_id = f"{serial}_merakirebootbutton"
 
     @property
     def available(self) -> bool:
-        """Return if entity is available."""
-        # 1. Check parent availability (ensures coordinator has data)
-        # We don't call super().available because we want reboot to work
-        # even if device is 'offline'
-        if not self.coordinator.data:
-            _LOGGER.warning("[%s] Unavailable: coordinator.data is empty", self.name)
+        """Return True if coordinator succeeded, device exists, and supports reboot."""
+        if not self.coordinator.last_update_success or not self.coordinator.data:
             return False
 
-        if not self._serial:
-            _LOGGER.warning("[%s] Unavailable: serial missing", self.name)
+        if not self._serial or self.device_data is None:
             return False
 
-        device = self.device_data
-        if device is None:
-            _LOGGER.warning(
-                "[%s] Unavailable: device_data is None for serial %s",
-                self.name,
-                self._serial,
-            )
-            return False
-
-        # 2. Check static hardware capabilities based on device model
-        # Strip suffixes like "-8LP" or " HW" to get the base model (e.g., "MS120")
         model_str = (
             self._device.get("model", "")
             if isinstance(self._device, dict)
             else getattr(self._device, "model", "")
         ) or ""
-        model = model_str.split("-")[0].split(" ")[0]
-
-        # Use DEFAULT_CAPS to assume basic network gear can reboot if model
-        # isn't hardcoded.
-        capabilities = DEVICE_CAPABILITIES.get(model, DEFAULT_CAPS)
-        has_reboot = "reboot" in capabilities
-        if not has_reboot:
-            _LOGGER.warning(
-                "[%s] Unavailable: reboot capability missing for model %s",
-                self.name,
-                model,
-            )
-        return has_reboot
+        return "reboot" in _resolve_capabilities(model_str)
 
     @callback
     def _handle_coordinator_update(self) -> None:

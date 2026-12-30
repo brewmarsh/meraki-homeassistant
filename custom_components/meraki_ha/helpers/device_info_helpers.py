@@ -26,13 +26,21 @@ DEVICE_TYPE_MAPPING = {
 }
 
 
+def resolve_organization_device_info(org_id: str, org_name: str) -> DeviceInfo:
+    """Resolve canonical DeviceInfo for a Meraki Organization."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"org_{org_id}")},
+        name=standardize_device_name(org_name),
+        manufacturer="Cisco Meraki",
+        model="Organization",
+        entry_type=DeviceEntryType.SERVICE,
+    )
+
+
 def _resolve_ssid_info(data: dict[str, Any]) -> DeviceInfo | None:
     """Resolve DeviceInfo for an SSID (Virtual Controller)."""
-    network_id = data.get("networkId")
+    network_id = data.get("networkId") or data.get("network_id")
     if network_id:
-        # Refactor: SSID entities are now attached to the Virtual Controller
-        # (Network Device). We return only the identifier, letting the
-        # MerakiNetworkEntity populate details.
         return DeviceInfo(
             identifiers={(DOMAIN, f"network_{network_id}")},
         )
@@ -42,7 +50,7 @@ def _resolve_ssid_info(data: dict[str, Any]) -> DeviceInfo | None:
 def _resolve_client_info(data: dict[str, Any]) -> DeviceInfo | None:
     """Resolve DeviceInfo for a client device."""
     client_mac = data.get("mac")
-    parent_serial = data.get("recentDeviceSerial")
+    parent_serial = data.get("recentDeviceSerial") or data.get("recent_device_serial")
     if client_mac and parent_serial:
         return DeviceInfo(
             identifiers={(DOMAIN, client_mac)},
@@ -89,7 +97,7 @@ def _resolve_physical_device_info(
 ) -> DeviceInfo | None:
     """Resolve DeviceInfo for a physical device."""
     device_serial = data.get("serial")
-    network_id = data.get("networkId")
+    network_id = data.get("networkId") or data.get("network_id")
     if device_serial:
         model = str(data.get("model") or "Unknown")
 

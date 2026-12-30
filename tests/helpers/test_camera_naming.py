@@ -16,7 +16,7 @@ def test_camera_naming_enforcement():
         "model": "MV12",
     }
     device_info_1 = resolve_device_info(device_data_1, config_entry)
-    assert device_info_1["name"] == "[Camera] Front Door"
+    assert device_info_1.name == "[Camera] Front Door"
 
     # Case 2: Model starts with MV, but productType is something else (hypothetical)
     device_data_2 = {
@@ -26,7 +26,7 @@ def test_camera_naming_enforcement():
         "model": "MV72",
     }
     device_info_2 = resolve_device_info(device_data_2, config_entry)
-    assert device_info_2["name"] == "[Camera] Back Yard"
+    assert device_info_2.name == "[Camera] Back Yard"
 
     # Case 3: Already has prefix
     device_data_3 = {
@@ -36,7 +36,7 @@ def test_camera_naming_enforcement():
         "model": "MV22",
     }
     device_info_3 = resolve_device_info(device_data_3, config_entry)
-    assert device_info_3["name"] == "[Camera] Side Gate"
+    assert device_info_3.name == "[Camera] Side Gate"
 
     # Case 4: Non-camera device stays same
     device_data_4 = {
@@ -46,4 +46,4 @@ def test_camera_naming_enforcement():
         "model": "MS120",
     }
     device_info_4 = resolve_device_info(device_data_4, config_entry)
-    assert device_info_4["name"] == "[Switch] Main Switch"
+    assert device_info_4.name == "[Switch] Main Switch"

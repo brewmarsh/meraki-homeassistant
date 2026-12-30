@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 
 from custom_components.meraki_ha.const.integration import DOMAIN
 
@@ -23,6 +23,7 @@ class MerakiNetworkEntity(BaseMerakiEntity):
     """Representation of a Meraki Network."""
 
     coordinator: MerakiMainCoordinator
+    _attr_has_entity_name = False
 
     def __init__(
         self,
@@ -34,12 +35,7 @@ class MerakiNetworkEntity(BaseMerakiEntity):
         super().__init__(
             coordinator=coordinator, config_entry=config_entry, network_id=network.id
         )
-        # CRITICAL: Keep this from 'beta' branch
         self._network = network
-
-        # Set has_entity_name to False to allow custom prefixed naming as requested
-        # for network-level entities
-        self._attr_has_entity_name = False
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -55,23 +51,23 @@ class MerakiNetworkEntity(BaseMerakiEntity):
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Return device info for the network."""
-        # The network is required for this entity, and so is its ID.
+        """Return canonical Virtual Controller device info for the network."""
         network = self.network_data or self._network
         if network is None:
             raise ValueError("Network cannot be None")
         if network.id is None:
             raise ValueError("Network ID cannot be None")
 
-        # Handle MerakiNetwork objects or raw dicts
         network_dict = network.to_dict() if hasattr(network, "to_dict") else network
-
         if info := resolve_device_info(network_dict, self.coordinator.config_entry):
             return info
 
+        raw_name = network.name or f"Network {network.id}"
+        name = raw_name if str(raw_name).startswith("Site: ") else f"Site: {raw_name}"
         return DeviceInfo(
-            identifiers={(DOMAIN, network.id)},
-            name=standardize_device_name(network.name or f"Network {network.id}"),
+            identifiers={(DOMAIN, f"network_{network.id}")},
+            name=standardize_device_name(name),
             manufacturer="Cisco Meraki",
-            model="Meraki Network",
+            model="Network Controller Service",
+            entry_type=DeviceEntryType.SERVICE,
         )

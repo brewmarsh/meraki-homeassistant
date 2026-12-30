@@ -7,11 +7,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from custom_components.meraki_ha.const.integration import DOMAIN
-
 from ...coordinators import MerakiMainCoordinator
-from ...core.utils.naming_utils import standardize_device_name
 from ...entity import MerakiSensor
+from ...helpers.device_info_helpers import resolve_organization_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,11 +47,7 @@ class MerakiOrganizationDeviceTypeClientsSensor(MerakiSensor):
             if isinstance(org_data, dict):
                 org_name = org_data.get("name", "Organization")
 
-        return DeviceInfo(
-            identifiers={(DOMAIN, str(self._org_id))},
-            name=standardize_device_name(org_name),
-            manufacturer="Cisco Meraki",
-        )
+        return resolve_organization_device_info(str(self._org_id), org_name)
 
     def _update_state(self) -> None:
         """Update the state based on coordinator data."""

@@ -185,11 +185,7 @@ class MerakiDeviceStatusSensor(MerakiSensor):
 
     @property
     def available(self) -> bool:
-        """Return True if entity is available."""
-        # Check basic coordinator availability
-        if not super().available:
+        """Return True if coordinator succeeded and device exists (even offline)."""
+        if not self.coordinator.last_update_success or not self.coordinator.data:
             return False
-
-        # Check if the specific device data is available
-        device = self.coordinator.get_device(self._device_serial)
-        return device is not None
+        return self.coordinator.get_device(self._device_serial) is not None
