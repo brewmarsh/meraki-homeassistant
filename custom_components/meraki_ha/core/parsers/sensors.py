@@ -11,23 +11,78 @@ from ...core.models.device import MerakiDevice
 _LOGGER = logging.getLogger(__name__)
 
 
+def _handle_temperature(device: MerakiDevice, reading: dict[str, Any]) -> None:
+    temp_data = reading.get("temperature")
+    if isinstance(temp_data, dict):
+        device.temperature = temp_data.get("celsius")
+
+
+def _handle_humidity(device: MerakiDevice, reading: dict[str, Any]) -> None:
+    hum_data = reading.get("humidity")
+    if isinstance(hum_data, dict):
+        device.humidity = hum_data.get("relativePercentage")
+
+
+def _handle_co2(device: MerakiDevice, reading: dict[str, Any]) -> None:
+    co2_data = reading.get("co2")
+    if isinstance(co2_data, dict):
+        device.co2 = co2_data.get("concentration")
+
+
+def _handle_tvoc(device: MerakiDevice, reading: dict[str, Any]) -> None:
+    tvoc_data = reading.get("tvoc")
+    if isinstance(tvoc_data, dict):
+        device.tvoc = tvoc_data.get("concentration")
+
+
+def _handle_battery(device: MerakiDevice, reading: dict[str, Any]) -> None:
+    bat_data = reading.get("battery")
+    if isinstance(bat_data, dict):
+        device.battery = bat_data.get("percentage")
+
+
 def _handle_noise(device: MerakiDevice, reading: dict[str, Any]) -> None:
-    device.ambient_noise = reading.get("noise", {}).get("ambient", {}).get("level")
+    noise_data = reading.get("noise") or {}
+    ambient = noise_data.get("ambient") if isinstance(noise_data, dict) else None
+    if isinstance(ambient, dict):
+        device.ambient_noise = ambient.get("level")
 
 
 def _handle_pm25(device: MerakiDevice, reading: dict[str, Any]) -> None:
-    device.pm25 = reading.get("pm25", {}).get("concentration")
+    pm25_data = reading.get("pm25")
+    if isinstance(pm25_data, dict):
+        device.pm25 = pm25_data.get("concentration")
 
 
 def _handle_power(device: MerakiDevice, reading: dict[str, Any]) -> None:
-    power_data = reading.get("power", {})
-    device.real_power = power_data.get("realPower") or power_data.get("draw")
+    power_data = reading.get("realPower") or reading.get("power")
+    if isinstance(power_data, dict):
+        val = power_data.get("realPower")
+        if val is None:
+            val = power_data.get("draw")
+        device.real_power = val
+    elif isinstance(power_data, (int, float)):
+        device.real_power = float(power_data)
+
+
+def _handle_apparent_power(device: MerakiDevice, reading: dict[str, Any]) -> None:
+    ap_data = reading.get("apparentPower")
+    if isinstance(ap_data, dict):
+        val = ap_data.get("draw")
+        if val is None:
+            val = ap_data.get("apparentPower")
+        device.apparent_power = val
+    elif isinstance(ap_data, (int, float)):
+        device.apparent_power = float(ap_data)
 
 
 def _handle_power_factor(device: MerakiDevice, reading: dict[str, Any]) -> None:
     pf_data = reading.get("power_factor") or reading.get("powerFactor")
     if isinstance(pf_data, dict):
-        device.power_factor = pf_data.get("factor") or pf_data.get("percentage")
+        val = pf_data.get("factor")
+        if val is None:
+            val = pf_data.get("percentage")
+        device.power_factor = val
 
 
 def _handle_frequency(device: MerakiDevice, reading: dict[str, Any]) -> None:
@@ -41,29 +96,36 @@ def _handle_frequency(device: MerakiDevice, reading: dict[str, Any]) -> None:
 def _handle_energy(device: MerakiDevice, reading: dict[str, Any]) -> None:
     energy_data = reading.get("energy") or reading.get("energyUsage")
     if isinstance(energy_data, dict):
-        device.energy = (
-            energy_data.get("energyUsage")
-            or energy_data.get("draw")
-            or energy_data.get("apparentPower")
-        )
+        for key in ("kWh", "energyUsage", "draw", "value"):
+            if energy_data.get(key) is not None:
+                device.energy = energy_data[key]
+                return
     elif isinstance(energy_data, (int, float)):
         device.energy = energy_data
 
 
 def _handle_current(device: MerakiDevice, reading: dict[str, Any]) -> None:
-    device.current = reading.get("current", {}).get("draw")
+    cur_data = reading.get("current")
+    if isinstance(cur_data, dict):
+        device.current = cur_data.get("draw")
 
 
 def _handle_voltage(device: MerakiDevice, reading: dict[str, Any]) -> None:
-    device.voltage = reading.get("voltage", {}).get("level")
+    volt_data = reading.get("voltage")
+    if isinstance(volt_data, dict):
+        device.voltage = volt_data.get("level")
 
 
 def _handle_door(device: MerakiDevice, reading: dict[str, Any]) -> None:
-    device.door_open = reading.get("door", {}).get("open")
+    door_data = reading.get("door")
+    if isinstance(door_data, dict):
+        device.door_open = door_data.get("open")
 
 
 def _handle_water(device: MerakiDevice, reading: dict[str, Any]) -> None:
-    device.water_present = reading.get("water", {}).get("present")
+    water_data = reading.get("water")
+    if isinstance(water_data, dict):
+        device.water_present = water_data.get("present")
 
 
 def _handle_button(device: MerakiDevice, reading: dict[str, Any]) -> None:
@@ -80,9 +142,16 @@ def _handle_downstream_power(device: MerakiDevice, reading: dict[str, Any]) -> N
 
 
 METRIC_HANDLERS: dict[str, Callable[[MerakiDevice, dict[str, Any]], None]] = {
+    "temperature": _handle_temperature,
+    "humidity": _handle_humidity,
+    "co2": _handle_co2,
+    "tvoc": _handle_tvoc,
+    "battery": _handle_battery,
     "noise": _handle_noise,
     "pm25": _handle_pm25,
     "power": _handle_power,
+    "realPower": _handle_power,
+    "apparentPower": _handle_apparent_power,
     "power_factor": _handle_power_factor,
     "powerFactor": _handle_power_factor,
     "frequency": _handle_frequency,

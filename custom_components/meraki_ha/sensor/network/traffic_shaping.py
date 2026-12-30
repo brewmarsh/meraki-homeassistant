@@ -40,11 +40,16 @@ class TrafficShapingSensor(MerakiNetworkEntity, SensorEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        if not self.coordinator.data:
+            return
         traffic_shaping = self.coordinator.data.get("traffic_shaping", {}).get(
-            self._network_id, {}
+            self._network_id
         )
-        if traffic_shaping.get("enabled"):
-            self._attr_native_value = "Enabled"
+        if isinstance(traffic_shaping, dict):
+            enabled = bool(traffic_shaping.get("enabled"))
+        elif traffic_shaping is not None:
+            enabled = bool(getattr(traffic_shaping, "enabled", False))
         else:
-            self._attr_native_value = "Disabled"
+            enabled = False
+        self._attr_native_value = "Enabled" if enabled else "Disabled"
         self.async_write_ha_state()

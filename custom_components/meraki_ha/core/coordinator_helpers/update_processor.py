@@ -32,8 +32,6 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-_ORG_DATA_CACHE: dict[str, Any] = {}
-
 
 def cleanup_whitespace(data: dict[str, Any]) -> None:
     """Strip whitespace from string values in the data dictionary."""
@@ -354,27 +352,6 @@ class UpdateProcessor:
             last_successful_data,
             False,
         )  # interval_changed is now handled in _async_update_data
-
-    def _handle_interval_recovery(self) -> bool:
-        """Handle polling interval recovery logic and return if interval changed."""
-        interval_changed = False
-        if self.polling_manager.record_success():
-            # If True, the interval was reset after recovery
-            interval_changed = True
-            _LOGGER.info(
-                "Meraki API recovered. Resetting update interval to %s",
-                self.polling_manager.update_interval,
-            )
-
-        _LOGGER.debug(
-            "Coordinator update success rate (last 5): %.1f%%",
-            self.polling_manager.get_success_rate(),
-        )
-        return interval_changed
-
-    def _handle_interval_failure(self, err: Exception) -> bool:
-        """Record the failure and return if the interval was changed."""
-        return self.polling_manager.record_failure(err)
 
     def _log_failure(self, err: Exception) -> None:
         """Log failure details."""

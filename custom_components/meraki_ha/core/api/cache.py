@@ -1,15 +1,27 @@
-"""A custom caching decorator for async methods with lock-backed protection."""
+"""Async timed caching decorator backed by MerakiApiCache."""
 
 from __future__ import annotations
 
-import asyncio
-import time
 from collections.abc import Awaitable, Callable
 from functools import wraps
 from typing import Any, Concatenate, ParamSpec, TypeVar
 
+from .shared_cache import MerakiApiCache
+
 P = ParamSpec("P")
 T = TypeVar("T")
+
+
+def _build_cache_key(
+    instance: Any, func_name: str, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> str:
+    """Build a class-qualified cache key to prevent cross-endpoint collisions."""
+    key_parts = [f"{type(instance).__qualname__}.{func_name}"]
+    if args:
+        key_parts.extend(str(a) for a in args)
+    if kwargs:
+        key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()))
+    return ":".join(key_parts)
 
 
 def async_timed_cache(
@@ -18,77 +30,31 @@ def async_timed_cache(
     [Callable[Concatenate[Any, P], Awaitable[T]]],
     Callable[Concatenate[Any, P], Awaitable[T]],
 ]:
-    """
-    Decorate to cache the result of an async method on an instance.
-
-    The cache is shared via the api_client if available, providing
-    thundering herd protection with asyncio.Lock.
-
-    Args:
-        timeout: The cache timeout in seconds.
-
-    Returns
-    -------
-        The decorator.
-
-    """
+    """Cache an async method result using the shared or fallback MerakiApiCache."""
 
     def decorator(
         func: Callable[Concatenate[Any, P], Awaitable[T]],
     ) -> Callable[Concatenate[Any, P], Awaitable[T]]:
-        """Return the decorator."""
-
         @wraps(func)
         async def wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> T:
-            """Wrap the original function."""
-            # Create a unique key for the function call
-            key_parts = [func.__name__]
-            if args:
-                key_parts.extend(str(a) for a in args)
-            if kwargs:
-                key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()))
-            cache_key = ":".join(key_parts)
+            cache_key = _build_cache_key(self, func.__name__, args, kwargs)
 
-            # If the instance has an api_client with a cache, use it
-            # Action 3 & 4: Use the lock-backed shared cache
             api_client = getattr(self, "_api_client", None)
             if api_client and hasattr(api_client, "run_with_cache"):
                 return await api_client.run_with_cache(
                     cache_key, lambda: func(self, *args, **kwargs), ttl=timeout
                 )
 
-            # Fallback to instance-based legacy caching with thundering herd protection
-            # but using task-sharing logic if api_client is not available
-            if not hasattr(self, "_cache_storage"):
-                self._cache_storage = {}
-            if not hasattr(self, "_cache_last_update"):
-                self._cache_last_update = {}
-            if not hasattr(self, "_cache_in_flight"):
-                self._cache_in_flight = {}
+            fallback_cache: MerakiApiCache | None = getattr(
+                self, "_fallback_api_cache", None
+            )
+            if fallback_cache is None:
+                fallback_cache = MerakiApiCache(ttl=timeout)
+                self._fallback_api_cache = fallback_cache
 
-            # Check if a valid cache entry exists
-            if cache_key in self._cache_storage:
-                last_update = self._cache_last_update.get(cache_key, 0)
-                if time.time() - last_update < timeout:
-                    return self._cache_storage[cache_key]
-
-            # Thundering herd protection: await in-flight request if present
-            if cache_key in self._cache_in_flight:
-                return await self._cache_in_flight[cache_key]
-
-            # If not, call the original function and cache the result
-            async def _fetch() -> T:
-                try:
-                    result = await func(self, *args, **kwargs)
-                    self._cache_storage[cache_key] = result
-                    self._cache_last_update[cache_key] = time.time()
-                    return result
-                finally:
-                    self._cache_in_flight.pop(cache_key, None)
-
-            task = asyncio.create_task(_fetch())
-            self._cache_in_flight[cache_key] = task
-            return await task
+            return await fallback_cache.async_get_or_fetch(
+                cache_key, lambda: func(self, *args, **kwargs), ttl=timeout
+            )
 
         return wrapper
 

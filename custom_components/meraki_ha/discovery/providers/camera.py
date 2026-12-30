@@ -19,7 +19,6 @@ from ...sensor.device.camera_analytics import (
     MerakiVehicleCountSensor,
 )
 from ...sensor.device.rtsp_url import MerakiRtspUrlSensor
-from ...switch.camera_controls import AnalyticsSwitch
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -87,9 +86,6 @@ class CameraStreamProvider:
                 _LOGGER.warning(
                     "Could not enable RTSP stream for %s: %s", device.serial, e
                 )
-                coordinator.add_status_message(
-                    device.serial, f"Could not enable RTSP stream: {e}"
-                )
 
         if not config_entry.options.get(CONF_ENABLE_CAMERA_ENTITIES, True):
             return []
@@ -118,5 +114,4 @@ class CameraStreamProvider:
                 device,
                 config_entry,
             ),
-            AnalyticsSwitch(coordinator, coordinator.api, device),
         ]

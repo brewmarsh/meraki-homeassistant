@@ -92,7 +92,7 @@ class CameraRepository:
         # so we should not attempt to fetch a video link for them.
         try:
             device = await self._api_client.devices.get_device(serial)
-            if device and device.get("model", "").startswith("MV2"):
+            if device and device.get("model") == "MV2":
                 _LOGGER.debug(
                     "Skipping video link fetch for unsupported MV2 model: %s", serial
                 )

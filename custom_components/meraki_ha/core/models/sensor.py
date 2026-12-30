@@ -14,9 +14,15 @@ class SensorMixin:
 
     sensor_relationships: list[dict[str, Any]] = field(default_factory=list)
     readings: list[dict[str, Any]] = field(default_factory=list)
+    temperature: float | None = None
+    humidity: float | None = None
+    co2: float | None = None
+    tvoc: float | None = None
+    battery: float | None = None
     ambient_noise: float | None = None
     pm25: float | None = None
     real_power: float | None = None
+    apparent_power: float | None = None
     power_factor: float | None = None
     current: float | None = None
     voltage: float | None = None
@@ -33,9 +39,15 @@ class SensorMixin:
             "sensorRelationships": self.sensor_relationships,
             "readings": self.readings,
             "outletStatus": self.outlet_status,
+            "temperature": self.temperature,
+            "humidity": self.humidity,
+            "co2": self.co2,
+            "tvoc": self.tvoc,
+            "battery": self.battery,
             "ambientNoise": self.ambient_noise,
             "pm25": self.pm25,
             "realPower": self.real_power,
+            "apparentPower": self.apparent_power,
             "powerFactor": self.power_factor,
             "current": self.current,
             "voltage": self.voltage,
@@ -53,9 +65,15 @@ class SensorMixin:
             "sensor_relationships": data.get("sensorRelationships", []),
             "readings": data.get("readings", []),
             "outlet_status": data.get("outletStatus"),
+            "temperature": data.get("temperature"),
+            "humidity": data.get("humidity"),
+            "co2": data.get("co2"),
+            "tvoc": data.get("tvoc"),
+            "battery": data.get("battery"),
             "ambient_noise": data.get("ambientNoise"),
             "pm25": data.get("pm25"),
             "real_power": data.get("realPower"),
+            "apparent_power": data.get("apparentPower"),
             "power_factor": data.get("powerFactor"),
             "current": data.get("current"),
             "voltage": data.get("voltage"),

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 from typing import Any, cast
 
@@ -80,7 +79,10 @@ class MerakiFirewallRuleSwitch(MerakiFirewallRuleEntity, SwitchEntity):
                 or len(rules_objects) <= self._rule_index
             ):
                 return
-            rules_dicts = [dataclasses.asdict(r) for r in rules_objects]
+            rules_dicts = [
+                r.to_api_dict() if hasattr(r, "to_api_dict") else dict(r)
+                for r in rules_objects
+            ]
             rules_dicts[self._rule_index]["policy"] = policy
             await self.coordinator.api.appliance.update_l3_firewall_rules(
                 network_id=self._network_id,

@@ -23,7 +23,11 @@ class AnalyticsSwitch(MerakiCameraSettingSwitchBase):
             meraki_client,
             device_data,
             "sense_enabled",
-            "sense_settings.camera_analyticsEnabled",
+            (
+                "sense_settings.senseEnabled",
+                "sense_settings.sense_enabled",
+                "sense_settings.camera_analyticsEnabled",
+            ),
         )
         self._attr_name = "Analytics"
         self._attr_icon = "mdi:chart-bar"

@@ -94,6 +94,23 @@ class MerakiFirewallRule:
     src_cidr: str | None = None
     syslog_enabled: bool = False
 
+    def to_api_dict(self) -> dict[str, Any]:
+        """Serialize to Meraki L3 firewall rule camelCase API format."""
+        payload: dict[str, Any] = {
+            "policy": self.policy,
+            "protocol": self.protocol,
+            "srcCidr": self.src_cidr,
+            "destCidr": self.dest_cidr,
+            "syslogEnabled": self.syslog_enabled,
+        }
+        if self.comment is not None:
+            payload["comment"] = self.comment
+        if self.src_port is not None:
+            payload["srcPort"] = self.src_port
+        if self.dest_port is not None:
+            payload["destPort"] = self.dest_port
+        return payload
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MerakiFirewallRule:
         """Create a MerakiFirewallRule instance from a dictionary."""
@@ -115,6 +132,7 @@ class MerakiTrafficShaping:
 
     enabled: bool = False
     rules: list = field(default_factory=list)
+    bandwidth_limits: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MerakiTrafficShaping:
@@ -122,6 +140,7 @@ class MerakiTrafficShaping:
         return cls(
             enabled=data.get("enabled", False),
             rules=data.get("rules", []),
+            bandwidth_limits=data.get("bandwidthLimits") or {},
         )
 
 

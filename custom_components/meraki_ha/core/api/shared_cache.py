@@ -1,84 +1,76 @@
-"""Shared cache for Meraki API requests to prevent thundering herd."""
+"""Shared lock-backed API cache with monotonic TTL eviction."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from typing import Any, TypeVar
+from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 
-T = TypeVar("T")
-
 
 class MerakiApiCache:
-    """
-    A thread-safe, lock-backed API cache.
+    """Lock-backed API cache preventing thundering herd and unbounded growth."""
 
-    This class implements the double-checked locking pattern to prevent
-    the 'thundering herd' problem where multiple concurrent requests
-    bypass an empty cache and all hit the API.
-    """
-
-    def __init__(self, ttl: int = 45) -> None:
+    def __init__(self, ttl: int = 45, max_entries: int = 1024) -> None:
         """Initialize the cache."""
-        self._cache: dict[str, dict[str, Any]] = {}
+        self._cache: dict[str, tuple[float, float, Any]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._ttl = ttl
+        self._max_entries = max_entries
+
+    def _evict_expired(self, now: float) -> None:
+        """Remove expired entries and idle locks to bound memory usage."""
+        expired = [
+            k for k, (expires_at, _, _) in self._cache.items() if now >= expires_at
+        ]
+        for key in expired:
+            self._cache.pop(key, None)
+            lock = self._locks.get(key)
+            if lock is not None and not lock.locked():
+                self._locks.pop(key, None)
+
+        if len(self._cache) >= self._max_entries:
+            oldest_keys = sorted(
+                self._cache, key=lambda k: self._cache[k][1]
+            )[: max(1, len(self._cache) - self._max_entries + 1)]
+            for key in oldest_keys:
+                self._cache.pop(key, None)
+                lock = self._locks.get(key)
+                if lock is not None and not lock.locked():
+                    self._locks.pop(key, None)
 
     async def async_get_or_fetch(
         self, key: str, fetch_coro: Any, ttl: int | None = None
     ) -> Any:
-        """
-        Fetch data safely preventing the thundering herd.
-
-        Args:
-            key: The unique cache key for this request.
-            fetch_coro: The coroutine or awaitable to fetch fresh data.
-            ttl: Optional override for the TTL.
-
-        Returns
-        -------
-            The cached or freshly fetched data.
-        """
+        """Fetch data safely with double-checked locking and monotonic TTL."""
         target_ttl = ttl if ttl is not None else self._ttl
+        now = time.monotonic()
 
-        # Action 6: Fast path - check if it's already cached and valid
-        if key in self._cache:
-            entry = self._cache[key]
-            if time.time() - entry["timestamp"] < target_ttl:
-                return entry["data"]
+        cached = self._cache.get(key)
+        if cached is not None and now < cached[0]:
+            return cached[2]
 
-        # Action 5: Ensure a lock exists for this key
-        if key not in self._locks:
-            self._locks[key] = asyncio.Lock()
-
-        # Action 6: Acquire the lock for that specific endpoint
-        async with self._locks[key]:
-            # Action 7: Double-check cache inside the lock
-            if key in self._cache:
-                entry = self._cache[key]
-                if time.time() - entry["timestamp"] < target_ttl:
-                    _LOGGER.debug(
-                        "Serving %s from shared cache (prevented thundering herd)", key
-                    )
-                    return entry["data"]
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            now = time.monotonic()
+            cached = self._cache.get(key)
+            if cached is not None and now < cached[0]:
+                _LOGGER.debug(
+                    "Serving %s from shared cache (prevented thundering herd)", key
+                )
+                return cached[2]
 
             _LOGGER.debug("Fetching fresh data for %s", key)
+            data = await (fetch_coro() if callable(fetch_coro) else fetch_coro)
 
-            # If fetch_coro is a callable, call it. If it's an awaitable, await it.
-            if callable(fetch_coro):
-                data = await fetch_coro()
-            else:
-                data = await fetch_coro
-
-            # Action 7: Store the result in the cache and release the lock
-            # (via context manager)
-            self._cache[key] = {"timestamp": time.time(), "data": data}
+            now = time.monotonic()
+            self._evict_expired(now)
+            self._cache[key] = (now + target_ttl, now, data)
             return data
 
     def clear(self) -> None:
-        """Clear the cache."""
+        """Clear all cached entries and locks."""
         self._cache.clear()
         self._locks.clear()

@@ -76,14 +76,3 @@ async def test_process_success_orchestration(update_processor):
 
     # Verify the final unpacked result matches expectations
     assert result == ({"d": 1}, {"n": 2}, {"s": 3}, False)
-
-
-def test_handle_interval_recovery(update_processor, mock_polling_manager):
-    """Test _handle_interval_recovery logic based on PollingManager feedback."""
-    # Case 1: Recovery occurs (PollingManager signals a state change)
-    mock_polling_manager.record_success.return_value = True
-    assert update_processor._handle_interval_recovery() is True
-
-    # Case 2: No recovery (State remains stable)
-    mock_polling_manager.record_success.return_value = False
-    assert update_processor._handle_interval_recovery() is False

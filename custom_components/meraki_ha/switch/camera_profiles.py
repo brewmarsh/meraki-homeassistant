@@ -30,7 +30,7 @@ class MerakiCameraSenseSwitch(MerakiCameraSettingSwitchBase):
             meraki_client,
             device_data,
             "sense_enabled",
-            "sense_settings.sense_enabled",
+            ("sense_settings.senseEnabled", "sense_settings.sense_enabled"),
         )
         self.entity_description = SwitchEntityDescription(
             key="sense_enabled", name="MV Sense"
@@ -64,21 +64,20 @@ class MerakiCameraAudioDetectionSwitch(MerakiCameraSettingSwitchBase):
             meraki_client,
             device_data,
             "audio_detection",
-            "video_settings.audio_detection.enabled",
+            (
+                "sense_settings.audioDetection.enabled",
+                "sense_settings.audio_detection.enabled",
+                "video_settings.audio_detection.enabled",
+            ),
         )
         self.entity_description = SwitchEntityDescription(
             key="audio_detection", name="Audio Detection"
         )
 
     async def _async_update_setting(self, is_on: bool) -> None:
-        """Update the setting via the Meraki API.
-
-        Args:
-        ----
-            is_on: Whether the setting is on or off.
-        """
-        await self.client.camera.update_camera_video_settings(
+        """Update the audio detection setting via the Meraki camera sense API."""
+        await self.client.camera.update_camera_sense_settings(
             serial=self._device_data.serial,
-            video_settings={"audio_detection": {"enabled": is_on}},
+            audio_detection={"enabled": is_on},
         )
         await self.coordinator.async_request_refresh()

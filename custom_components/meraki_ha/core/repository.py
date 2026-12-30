@@ -132,7 +132,7 @@ class MerakiRepository:
         """
         try:
             response = await self._api_client.appliance.update_vpn_status(
-                network_id, mode
+                network_id=network_id, mode=mode
             )
             return response
         except ApiClientCommunicationError as e:

@@ -28,32 +28,41 @@ class MerakiCameraSettingSwitchBase(MerakiEntity, SwitchEntity):
         meraki_client: MerakiApiClientProtocol,
         device_data: MerakiDevice,
         key: str,
-        api_field: str,
+        api_field: str | tuple[str, ...],
     ) -> None:
         """Initialize a camera setting switch."""
         super().__init__(coordinator)
         self.client = meraki_client
         self._device_data = device_data
         self._key = key
-        self._api_field = api_field
+        self._api_fields: tuple[str, ...] = (
+            (api_field,) if isinstance(api_field, str) else api_field
+        )
         self._attr_unique_id = f"{device_data.serial}{self.__class__.__name__.lower()}"
         self._attr_is_on = False
         self._update_state()
+
+    def _resolve_field_path(self, device: MerakiDevice, field_path: str) -> Any:
+        """Traverse a dot-delimited field path on a device model."""
+        value: Any = device
+        for key in field_path.split("."):
+            if isinstance(value, dict) and key in value:
+                value = value[key]
+            elif dataclasses.is_dataclass(value) and hasattr(value, key):
+                value = getattr(value, key)
+            else:
+                return None
+        return value
 
     def _get_value_from_device(self, device: MerakiDevice | None) -> bool:
         """Drill down into the device data to get the state value."""
         if device is None:
             return False
-        keys = self._api_field.split(".")
-        value: Any = device
-        for key in keys:
-            if isinstance(value, dict):
-                value = value.get(key)
-            elif dataclasses.is_dataclass(value) and hasattr(value, key):
-                value = getattr(value, key)
-            else:
-                return False
-        return bool(value)
+        for field_path in self._api_fields:
+            value = self._resolve_field_path(device, field_path)
+            if value is not None:
+                return bool(value)
+        return False
 
     def _update_state(self) -> None:
         """Update the internal state of the switch unless pending."""
