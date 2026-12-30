@@ -10,7 +10,13 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.typing import Undefined
+
+try:
+    from homeassistant.helpers.typing import Undefined
+except ImportError:  # Home Assistant < 2026.12
+    from homeassistant.helpers.typing import (  # type: ignore[attr-defined,no-redef]
+        UNDEFINED as Undefined,
+    )
 
 from ...coordinators import MerakiSensorCoordinator
 from ...core.models.device import MerakiDevice

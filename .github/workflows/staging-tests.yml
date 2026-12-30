@@ -431,15 +431,53 @@ jobs:
             sudo cp "${{ env.HA_CONFIG_DIR }}/home-assistant.log" ./full_ha_log_failure.txt
             sudo chmod a+r ./full_ha_log_failure.txt
             LOG_FILE="./full_ha_log_failure.txt"
+          else
+            cat << 'EOF' > capture_ws_logs.py
+          import asyncio, os, aiohttp
+          async def main():
+              url = os.environ.get("HA_URL", "").replace("http://", "ws://").replace("https://", "wss://") + "/api/websocket"
+              token = os.environ.get("HA_TOKEN", "")
+              if not url or not token:
+                  return
+              try:
+                  timeout = aiohttp.ClientTimeout(total=15)
+                  async with aiohttp.ClientSession(timeout=timeout) as session:
+                      async with session.ws_connect(url) as ws:
+                          await ws.receive_json()
+                          await ws.send_json({"type": "auth", "access_token": token})
+                          if (await ws.receive_json()).get("type") != "auth_ok":
+                              return
+                          await ws.send_json({"id": 1, "type": "system_log/list"})
+                          resp = await ws.receive_json()
+                          if not resp.get("success"):
+                              return
+                          lines = []
+                          for e in resp.get("result", []):
+                              entry = f"[{e.get('level')}] {e.get('source')}\n{e.get('message')}\n"
+                              if e.get("exception"):
+                                  entry += f"{e.get('exception')}\n"
+                              entry += "-" * 40 + "\n"
+                              lines.append(entry)
+                          if lines:
+                              with open("full_ha_log_failure.txt", "w") as fh:
+                                  fh.write("".join(lines))
+              except Exception as err:
+                  print(f"WebSocket failure log capture skipped: {err}")
+          asyncio.run(main())
+          EOF
+            uv run --with aiohttp python3 capture_ws_logs.py || true
+            if [ -f "./full_ha_log_failure.txt" ]; then
+              LOG_FILE="./full_ha_log_failure.txt"
+            fi
           fi
 
           if [ -n "$LOG_FILE" ]; then
-            echo "--- Last 50 lines of $LOG_FILE ---"
-            tail -n 50 "$LOG_FILE"
+            echo "--- Last 80 lines of $LOG_FILE ---"
+            tail -n 80 "$LOG_FILE"
             {
               echo "ERROR_LOGS<<EOF"
-              echo "--- Last 50 lines of $LOG_FILE ---"
-              tail -n 50 "$LOG_FILE"
+              echo "--- Last 80 lines of $LOG_FILE ---"
+              tail -n 80 "$LOG_FILE"
               echo "EOF"
             } >> "$GITHUB_ENV"
           fi

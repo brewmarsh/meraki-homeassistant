@@ -7,7 +7,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.typing import Undefined
+
+try:
+    from homeassistant.helpers.typing import Undefined
+except ImportError:  # Home Assistant < 2026.12
+    from homeassistant.helpers.typing import (  # type: ignore[attr-defined,no-redef]
+        UNDEFINED as Undefined,
+    )
 
 from ...coordinators import MerakiSensorCoordinator as MerakiDataCoordinator
 from ...core.models.device import MerakiDevice
