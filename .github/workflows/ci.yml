@@ -71,6 +71,9 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
+          # GitHub only populates repo license metadata from the default branch (main);
+          # remove this ignore once restored LICENSE is merged to main.
+          ignore: license
 
       - name: Run Tests (Pytest)
         run: uv run pytest --cov=custom_components/meraki_ha --cov-report=xml tests/
