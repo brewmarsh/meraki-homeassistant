@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
-from homeassistant.components.sensor import SensorStateClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfInformation
 from homeassistant.core import callback
@@ -28,13 +28,11 @@ class MerakiDataUsageSensor(MerakiSensor):
 
     coordinator: MerakiMainCoordinator
 
-    _attr_state_class: SensorStateClass | None = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement: UnitOfInformation | None = (
-        UnitOfInformation.MEGABYTES
-    )
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfInformation.MEGABYTES
     _attr_icon = "mdi:chart-bar"
     _attr_has_entity_name = True
-    _attr_extra_state_attributes: dict[str, Any] = {}
 
     def __init__(
         self,
@@ -75,32 +73,29 @@ class MerakiDataUsageSensor(MerakiSensor):
         if not traffic_data or (
             isinstance(traffic_data, dict) and traffic_data.get("error") == "disabled"
         ):
-            self._attr_native_value = "Disabled"
+            self._attr_native_value = None
             self._attr_extra_state_attributes = {
-                "reason": "Traffic analysis is not enabled for this network."
+                "status": "disabled",
+                "reason": "Traffic analysis is not enabled for this network.",
             }
-            self._attr_state_class = None
-            self._attr_native_unit_of_measurement = None
             return
 
-        self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_native_unit_of_measurement = UnitOfInformation.MEGABYTES
-
-        # Bolt Performance: Calculate both sent and recv in a single O(N) pass
-        # instead of two O(N) generator iterations.
-        total_sent_kb = 0
-        total_recv_kb = 0
+        total_sent_kb = 0.0
+        total_recv_kb = 0.0
         for item in traffic_data:
-            total_sent_kb += item.get("sent", 0)
-            total_recv_kb += item.get("recv", 0)
+            if not isinstance(item, dict):
+                continue
+            total_sent_kb += float(item.get("sent") or 0)
+            total_recv_kb += float(item.get("recv") or 0)
 
         total_kb = total_sent_kb + total_recv_kb
 
-        self._attr_native_value = round(total_kb / 1024, 2)  # Convert to MB
+        # UnitOfInformation.MEGABYTES is decimal (1 MB = 1000 KB)
+        self._attr_native_value = round(total_kb / 1000.0, 2)
 
         self._attr_extra_state_attributes = {
-            "sent_mb": round(total_sent_kb / 1024, 2),
-            "received_mb": round(total_recv_kb / 1024, 2),
+            "sent_mb": round(total_sent_kb / 1000.0, 2),
+            "received_mb": round(total_recv_kb / 1000.0, 2),
             "timespan_seconds": 86400,
         }
 

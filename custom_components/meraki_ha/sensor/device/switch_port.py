@@ -53,7 +53,6 @@ class MerakiSwitchPortBaseSensor(MerakiSensor, ABC):
             f"{self._device.serial}_{port_prefix}_{port_id}_{sensor_type}"
         )
         self._attr_name = f"Port {port_id}{name_suffix}"
-        self._last_state = None
 
     @property
     def available(self) -> bool:
@@ -65,32 +64,23 @@ class MerakiSwitchPortBaseSensor(MerakiSensor, ABC):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator, deduplicating unchanged states."""
+        """Handle updated data from the coordinator."""
         if self.coordinator.data is None:
             return
         updated_device, updated_port = self._find_updated_device_and_port()
-        if updated_device and updated_port:
+        if updated_device:
             self._device = updated_device
+        if updated_port:
             self._port = updated_port
-
-            # Action 2: Only trigger an expensive UI write if
-            # the port status actually changed
-            current_state = self.native_value
-            if self._last_state != current_state:
-                self._last_state = current_state
-                self.async_write_ha_state()
         else:
             current_port_id = self._get_port_id_from_data(self._port)
             _LOGGER.debug(
                 "Could not find updated data for device serial '%s', port ID '%s' "
-                "in coordinator data. Sensor might be stale or unavailable.",
+                "in coordinator data.",
                 self._device.serial,
                 current_port_id,
             )
-            # If the device or port is not found, the entity should
-            # eventually reflect unavailability.
-            # For now, it will keep its last known state, and 'available'
-            # property check handles device online status.
+        self.async_write_ha_state()
 
     def _get_port_id_from_data(self, port_data: dict[str, Any]) -> str | int | None:
         """Extract the port ID from port data, preferring 'portId' then 'number'."""
@@ -99,68 +89,32 @@ class MerakiSwitchPortBaseSensor(MerakiSensor, ABC):
     def _find_updated_device_and_port(
         self,
     ) -> tuple[MerakiDevice | None, dict[str, Any] | None]:
-        """Find the updated device and port data from the coordinator's data."""
+        """Find the updated device and port data in O(1) via coordinator lookup."""
         if self.coordinator.data is None:
             return None, None
         current_port_id = self._get_port_id_from_data(self._port)
         if not current_port_id:
-            _LOGGER.warning(
-                "Current port data for sensor '%s' is missing 'portId' or 'number'. "
-                "Cannot update.",
-                self.unique_id,
-            )
             return None, None
 
-        devices = self.coordinator.data.get("devices", [])
-        if not isinstance(devices, list):
+        device = self.coordinator.get_device(self._device_serial)
+        if not device:
             return None, None
 
-        for device in devices:
-            if not hasattr(device, "serial"):
+        ports: list[Any] = []
+        switch_ports = getattr(device, "switch_ports", [])
+        if isinstance(switch_ports, list):
+            ports.extend(switch_ports)
+        appliance_ports = getattr(device, "appliance_ports", [])
+        if isinstance(appliance_ports, list):
+            ports.extend(appliance_ports)
+
+        for port_data in ports:
+            port = port_data.to_dict() if hasattr(port_data, "to_dict") else port_data
+            if not isinstance(port, dict):
                 continue
-            if device.serial == self._device.serial:
-                switch_ports = getattr(device, "switch_ports", [])
-                appliance_ports = getattr(device, "appliance_ports", [])
-
-                ports = []
-                if isinstance(switch_ports, list):
-                    ports.extend(switch_ports)
-                if isinstance(appliance_ports, list):
-                    ports.extend(appliance_ports)
-
-                if not ports:
-                    return device, None
-
-                for port_data in ports:
-                    port = (
-                        port_data.to_dict()
-                        if hasattr(port_data, "to_dict")
-                        else port_data
-                    )
-                    if not isinstance(port, dict):
-                        continue
-                    port_id_candidate = self._get_port_id_from_data(port)
-                    if port_id_candidate == current_port_id:
-                        return device, port
-                _LOGGER.debug(
-                    "Port ID '%s' not found in updated device '%s' port statuses. "
-                    "Sensor '%s' might be stale.",
-                    current_port_id,
-                    self._device.serial,
-                    self.unique_id,
-                )
-                # Device found, but the specific port was not in its
-                # updated ports_statuses.
-                # This could mean the port was removed or its data is
-                # temporarily missing.
-                return device, None  # Return device, but not the specific port
-        _LOGGER.debug(
-            "Device serial '%s' not found in coordinator data for sensor '%s'. "
-            "Sensor might be stale or unavailable.",
-            self._device.serial,
-            self.unique_id,
-        )
-        return None, None
+            if self._get_port_id_from_data(port) == current_port_id:
+                return device, port
+        return device, None
 
     @property
     @abstractmethod
@@ -267,9 +221,9 @@ class MerakiSwitchPortPowerSensor(MerakiSwitchPortBaseSensor):
 class MerakiSwitchPortEnergySensor(MerakiSwitchPortBaseSensor):
     """Representation of a Meraki switch port energy sensor."""
 
-    _attr_device_class: SensorDeviceClass | None = None
+    _attr_device_class: SensorDeviceClass | None = SensorDeviceClass.ENERGY
     _attr_native_unit_of_measurement: str = UnitOfEnergy.WATT_HOUR
-    _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
+    _attr_state_class: SensorStateClass = SensorStateClass.TOTAL
     _attr_translation_key: str = "energy"
 
     def __init__(

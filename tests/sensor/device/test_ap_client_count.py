@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from custom_components.meraki_ha.core.models.device import MerakiDevice
-from custom_components.meraki_ha.sensor.device.ap_client_count import (
+from custom_components.meraki_ha.sensor.device.device_client_count import (
     MerakiAPClientCountSensor,
 )
 

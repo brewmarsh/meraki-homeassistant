@@ -45,19 +45,14 @@ class MerakiSSIDNameText(CoordinatorEntity[MerakiWirelessCoordinator], TextEntit
         self._network_id: str | None = ssid_data.get("networkId")
         self._ssid_number: Any | None = ssid_data.get("number")
 
-        network = (
-            coordinator.get_network(self._network_id) if self._network_id else None
-        )
-        network_name = network.name if network else f"Network {self._network_id}"
         self.entity_description = TextEntityDescription(
             key=f"{self._network_id}ssid{self._ssid_number}_ssid_name",
-            name=f"{network_name} SSID {ssid_data.get('name')} name",
+            name=f"SSID {ssid_data.get('name')} Name",
             icon="mdi:form-textbox",
             native_min=1,
             native_max=32,
         )
 
-        self._attr_name = None
         self._attr_unique_id = f"{self._network_id}ssid{self._ssid_number}_name_text"
         self._update_internal_state()
 

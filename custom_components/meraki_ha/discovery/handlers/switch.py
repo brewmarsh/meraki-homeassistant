@@ -16,7 +16,7 @@ from custom_components.meraki_ha.const.config import (
     CONF_ENABLE_PORT_SENSORS,
 )
 
-from ...sensor.device.switch_client_count import MerakiSwitchClientCountSensor
+from ...sensor.device.device_client_count import MerakiSwitchClientCountSensor
 from ..providers import SwitchPortProvider
 from .base import BaseHandler
 

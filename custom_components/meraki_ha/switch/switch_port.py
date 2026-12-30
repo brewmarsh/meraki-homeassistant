@@ -76,7 +76,6 @@ class _MerakiPortSwitchBase(MerakiEntity, SwitchEntity, ABC):
             translation_key="switch_port_enabled",
             translation_placeholders={"port_id": port_id_str},
         )
-        self._last_state = None
         self._update_internal_state()
 
     @property
@@ -86,18 +85,12 @@ class _MerakiPortSwitchBase(MerakiEntity, SwitchEntity, ABC):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator, deduplicating unchanged states."""
+        """Handle updated data from the coordinator."""
         if self.coordinator.data is None:
             return
         self._refresh_port_data_from_coordinator()
         self._update_internal_state()
-
-        # Action 2: Only trigger an expensive UI write if
-        # the port status actually changed
-        current_state = self.is_on
-        if self._last_state != current_state:
-            self._last_state = current_state
-            self.async_write_ha_state()
+        self.async_write_ha_state()
 
     def _refresh_port_data_from_coordinator(self) -> None:
         """Refresh port data from the coordinator."""

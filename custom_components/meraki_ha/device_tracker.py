@@ -81,7 +81,7 @@ class MerakiClientTracker(MerakiDeviceTracker[MerakiMainCoordinator]):
             via_device=via_device,
         )
 
-        self._attr_name = client_name
+        self._attr_name = None
         self._attr_unique_id = f"{self._client_mac}_device_tracker"
         self._update_state(client_data)
 
@@ -133,7 +133,7 @@ class MerakiClientTracker(MerakiDeviceTracker[MerakiMainCoordinator]):
             self._attr_extra_state_attributes = {"status": "offline"}
             return
 
-        status = current_client_data.get("status", "Offline")
+        status = str(current_client_data.get("status") or "Offline")
         self._attr_extra_state_attributes = {
             "status": status.lower(),
             "mac_address": current_client_data.get("mac"),

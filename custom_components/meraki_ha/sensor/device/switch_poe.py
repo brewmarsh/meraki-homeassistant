@@ -45,7 +45,6 @@ class MerakiSwitchPoESensor(MerakiSensor):
         port_id = self._port.get("portId") or self._port.get("number")
         self._attr_unique_id = f"{self._device.serial}_port_{port_id}_poe"
         self._attr_name = f"Port {port_id} PoE"
-        self._last_state = None
 
     @property
     def available(self) -> bool:
@@ -56,36 +55,22 @@ class MerakiSwitchPoESensor(MerakiSensor):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator, deduplicating unchanged states."""
+        """Handle updated data from the coordinator."""
         if self.coordinator.data is None:
             return
-        devices = self.coordinator.data.get("devices", [])
-        if not isinstance(devices, list):
-            return
-
-        for device in devices:
-            if not hasattr(device, "serial"):
-                continue
-            if device.serial == self._device_serial:
-                self._device = device
-                switch_ports = getattr(self._device, "switch_ports", [])
-                if not isinstance(switch_ports, list):
-                    break
-
+        device = self.coordinator.get_device(self._device_serial)
+        if device is not None:
+            self._device = device
+            switch_ports = getattr(self._device, "switch_ports", [])
+            port_id = self._port.get("portId") or self._port.get("number")
+            if isinstance(switch_ports, list):
                 for port in switch_ports:
                     if not isinstance(port, dict):
                         continue
-                    port_id = self._port.get("portId") or self._port.get("number")
                     if port.get("portId") == port_id or port.get("number") == port_id:
                         self._port = port
                         break
-                break
-
-        # Action 2: Only trigger an expensive UI write if the status actually changed
-        current_state = self.native_value
-        if self._last_state != current_state:
-            self._last_state = current_state
-            self.async_write_ha_state()
+        self.async_write_ha_state()
 
     @property
     def native_value(self) -> float | None:

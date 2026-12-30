@@ -16,8 +16,8 @@ from custom_components.meraki_ha.const.config import (
     CONF_ENABLE_SSID_SENSORS,
 )
 
-from ...sensor.device.ap_client_count import MerakiAPClientCountSensor
-from ...sensor.network.ssid_client_count import MerakiSSIDClientCountSensor
+from ...sensor.device.device_client_count import MerakiAPClientCountSensor
+from ...sensor.network.ssid_sensor import MerakiSSIDClientCountSensor
 from ...switch.adult_content_filtering import MerakiAdultContentFilteringSwitch
 from ...switch.meraki_device_led_switch import MerakiDeviceLEDSwitch
 from ...text.meraki_ssid_name import MerakiSSIDNameText

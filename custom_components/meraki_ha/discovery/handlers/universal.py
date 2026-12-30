@@ -6,6 +6,9 @@ import logging
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.binary_sensor import BinarySensorEntityDescription
+from homeassistant.components.sensor import SensorEntityDescription
+
 from custom_components.meraki_ha.const.config import (
     CONF_ENABLE_CAMERA_ENTITIES,
     CONF_ENABLE_DEVICE_SENSORS,
@@ -21,26 +24,28 @@ from custom_components.meraki_ha.const.device import (
     DEVICE_CAPABILITIES,
 )
 
+from ...binary_sensor.device.meraki_mt_binary_base import MerakiMtBinarySensor
 from ...binary_sensor.device.status import MerakiConnectivityBinarySensor
 from ...button.device.mt15_refresh_data import MerakiMt15RefreshDataButton
 from ...button.reboot import MerakiRebootButton
+from ...descriptions import (
+    MT_BATTERY_DESCRIPTION,
+    MT_BUTTON_DESCRIPTION,
+    MT_CO2_DESCRIPTION,
+    MT_DOOR_DESCRIPTION,
+    MT_HUMIDITY_DESCRIPTION,
+    MT_NOISE_DESCRIPTION,
+    MT_PM25_DESCRIPTION,
+    MT_SIGNAL_STRENGTH_DESCRIPTION,
+    MT_TEMPERATURE_DESCRIPTION,
+    MT_TVOC_DESCRIPTION,
+    MT_WATER_DESCRIPTION,
+)
 from ...sensor.device.device_status import MerakiDeviceStatusSensor
+from ...sensor.device.meraki_mt_base import MerakiMtSensor
 from ...sensor.device.poe_usage import MerakiPoeUsageSensor
 from ...switch.mt40_power_outlet import MerakiMt40PowerOutlet
 from ...update import MerakiUpdateEntity
-from ..entities import (
-    MerakiBatterySensor,
-    MerakiButtonPressSensor,
-    MerakiCO2Sensor,
-    MerakiDoorSensor,
-    MerakiHumiditySensor,
-    MerakiNoiseSensor,
-    MerakiPM25Sensor,
-    MerakiSignalStrengthSensor,
-    MerakiTemperatureSensor,
-    MerakiTVOCSensor,
-    MerakiWaterSensor,
-)
 from ..providers import (
     AppliancePortProvider,
     CameraAnalyticsProvider,
@@ -80,19 +85,19 @@ SPECIAL_HANDLERS: set[type] = {
 class UniversalHandler(BaseDeviceHandler):
     """Universal handler for all Meraki devices."""
 
-    # Mapping of capability strings to entity classes or provider classes
-    CAP_TO_ENTITY: dict[str, type | Any] = {
-        "temperature": MerakiTemperatureSensor,
-        "humidity": MerakiHumiditySensor,
-        "battery": MerakiBatterySensor,
-        "signal_strength": MerakiSignalStrengthSensor,
-        "co2": MerakiCO2Sensor,
-        "tvoc": MerakiTVOCSensor,
-        "pm25": MerakiPM25Sensor,
-        "noise": MerakiNoiseSensor,
-        "button_press": MerakiButtonPressSensor,
-        "water": MerakiWaterSensor,
-        "door": MerakiDoorSensor,
+    # Mapping of capability strings to entity descriptions, classes, or providers
+    CAP_TO_ENTITY: dict[str, Any] = {
+        "temperature": MT_TEMPERATURE_DESCRIPTION,
+        "humidity": MT_HUMIDITY_DESCRIPTION,
+        "battery": MT_BATTERY_DESCRIPTION,
+        "signal_strength": MT_SIGNAL_STRENGTH_DESCRIPTION,
+        "co2": MT_CO2_DESCRIPTION,
+        "tvoc": MT_TVOC_DESCRIPTION,
+        "pm25": MT_PM25_DESCRIPTION,
+        "noise": MT_NOISE_DESCRIPTION,
+        "button_press": MT_BUTTON_DESCRIPTION,
+        "water": MT_WATER_DESCRIPTION,
+        "door": MT_DOOR_DESCRIPTION,
         "power_monitor": MT40PowerMonitorProvider,
         "remote_switch": MerakiMt40PowerOutlet,
         "uplinks": UplinkProvider,
@@ -205,8 +210,6 @@ class UniversalHandler(BaseDeviceHandler):
         option_key = self.CAP_TO_OPTION.get(cap)
         if not option_key:
             return True
-
-        # Default to correct constant based on option key
         default_map = {
             CONF_ENABLE_DEVICE_SENSORS: DEFAULT_ENABLE_DEVICE_SENSORS,
             CONF_ENABLE_PORT_SENSORS: DEFAULT_ENABLE_PORT_SENSORS,
@@ -214,7 +217,6 @@ class UniversalHandler(BaseDeviceHandler):
             CONF_ENABLE_DEVICE_STATUS: DEFAULT_ENABLE_DEVICE_STATUS,
         }
         default_val = default_map.get(option_key, True)
-
         return bool(self._config_entry.options.get(option_key, default_val))
 
     async def _instantiate_entities(
@@ -222,6 +224,13 @@ class UniversalHandler(BaseDeviceHandler):
     ) -> AsyncIterator[Entity]:
         """Instantiate entities for a given capability and provider."""
         try:
+            if (
+                cap == "signal_strength"
+                and self.device.model
+                and self.device.model.startswith("MT")
+            ):
+                return
+
             if hasattr(provider, "get_entities"):
                 async for entity in self._handle_provider_class(provider):
                     yield entity
@@ -237,14 +246,17 @@ class UniversalHandler(BaseDeviceHandler):
                 e,
             )
 
-    def _instantiate_single_entity(self, cap: str, provider: type) -> Entity:
-        """Instantiate a single entity."""
-        # Use specialized coordinator if available for MT sensors
+    def _instantiate_single_entity(self, cap: str, provider: Any) -> Entity:
+        """Instantiate a single entity from a description or class."""
         coordinator = self._coordinator
         if self.device.model and self.device.model.startswith("MT"):
-            # Ensure we use the specialized sensor coordinator for MT devices
             if hasattr(self, "_sensor_coordinator") and self._sensor_coordinator:
                 coordinator = self._sensor_coordinator
+
+        if isinstance(provider, BinarySensorEntityDescription):
+            return MerakiMtBinarySensor(coordinator, self.device, provider)
+        if isinstance(provider, SensorEntityDescription):
+            return MerakiMtSensor(coordinator, self.device, provider)
 
         if cap == "status" and self._status_coordinator:
             return provider(self._status_coordinator, self.device, self._config_entry)
@@ -262,11 +274,7 @@ class UniversalHandler(BaseDeviceHandler):
             control_service=self._control_service,
             network_control_service=self._network_control_service,
         )
-        if hasattr(res, "__await__"):
-            entities = await res
-        else:
-            entities = res
-
+        entities = await res if hasattr(res, "__await__") else res
         for entity in entities:
             yield entity
 
@@ -279,13 +287,8 @@ class UniversalHandler(BaseDeviceHandler):
                 self.device,
                 self._config_entry,
             )
-
-        # MT15 Refresh or MT40 Power Outlet
         return provider(
-            self._coordinator,
-            self.device,
-            self._config_entry,
-            self._coordinator.api,
+            self._coordinator, self.device, self._config_entry, self._coordinator.api
         )
 
     def _handle_default_entity(

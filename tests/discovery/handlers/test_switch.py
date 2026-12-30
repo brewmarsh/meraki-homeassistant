@@ -8,7 +8,7 @@ from custom_components.meraki_ha.button.device.poe_cycle import MerakiPoECycleBu
 from custom_components.meraki_ha.const.config import CONF_ENABLE_PORT_SENSORS
 from custom_components.meraki_ha.core.models.device import MerakiDevice
 from custom_components.meraki_ha.discovery.handlers.switch import SwitchHandler
-from custom_components.meraki_ha.sensor.device.switch_client_count import (
+from custom_components.meraki_ha.sensor.device.device_client_count import (
     MerakiSwitchClientCountSensor,
 )
 from custom_components.meraki_ha.switch.switch_port import MerakiSwitchPortToggle

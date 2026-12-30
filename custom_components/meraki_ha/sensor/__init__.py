@@ -12,6 +12,7 @@ from custom_components.meraki_ha.const.config import (
     CONF_ENABLE_PORT_SENSORS,
 )
 from custom_components.meraki_ha.const.integration import DOMAIN
+from custom_components.meraki_ha.descriptions import MT_SIGNAL_STRENGTH_DESCRIPTION
 from custom_components.meraki_ha.types import MerakiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,8 +24,6 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> bool:
     """Set up Meraki sensor entities from a config entry."""
-    from ..discovery.entities import MerakiSignalStrengthSensor
-
     runtime_data = getattr(config_entry, "runtime_data", None)
     if isinstance(runtime_data, MerakiRuntimeData):
         discovery_service = runtime_data.discovery_service
@@ -55,7 +54,10 @@ async def async_setup_entry(
                     continue
 
             # Skip Signal Strength sensors for MT devices as they use BLE
-            if isinstance(entity, MerakiSignalStrengthSensor):
+            if (
+                getattr(entity, "entity_description", None)
+                == MT_SIGNAL_STRENGTH_DESCRIPTION
+            ):
                 device = getattr(entity, "_device", None)
                 if device and device.model and device.model.startswith("MT"):
                     _LOGGER.debug(
@@ -86,9 +88,3 @@ async def async_setup_entry(
         async_add_entities(sensor_entities)
 
     return True
-
-
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    # Assuming that discovery_service.all_entities is cleared on unload
-    return True  # Entities are handled by the main __init__.py unload logic.
