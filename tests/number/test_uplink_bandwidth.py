@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from homeassistant.const import UnitOfDataRate
 
 from custom_components.meraki_ha.core.models.network import MerakiNetwork
 from custom_components.meraki_ha.number.uplink_bandwidth import (
@@ -43,7 +44,7 @@ async def test_uplink_bandwidth_number():
     # Assert properties
     assert number.unique_id == "uplink_bandwidth_N123_wan1_uplink"
     assert number.native_value == 5000.0
-    assert number.native_unit_of_measurement == "kbps"
+    assert number.native_unit_of_measurement == UnitOfDataRate.KILOBITS_PER_SECOND
 
     # Test update_state
     mock_coordinator.data["traffic_shaping"]["N123"]["bandwidthLimits"]["wan1"][

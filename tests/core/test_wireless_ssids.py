@@ -14,6 +14,7 @@ def mock_client():
     """Mock Meraki API client."""
     client = MagicMock()
     client._disabled_features = set()
+    client.enabled_networks = None
     client.has_dashboard = True
 
     # Mock run_with_semaphore to be a simple pass-through for tests

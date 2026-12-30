@@ -56,9 +56,9 @@ def test_data_usage_sensor(mock_data_coordinator):
     sensor._handle_coordinator_update()
     assert sensor.unique_id == "dev1_data_usage"
     assert sensor.name == "Data Usage"
-    assert sensor.native_value == 10.0  # (1+1) + (4+4) = 10 MB
-    assert sensor.extra_state_attributes["sent_mb"] == 2.0
-    assert sensor.extra_state_attributes["received_mb"] == 8.0
+    assert sensor.native_value == 10.24  # 10240 KB = 10.24 MB (decimal SI)
+    assert sensor.extra_state_attributes["sent_mb"] == 2.05
+    assert sensor.extra_state_attributes["received_mb"] == 8.19
 
 
 def test_data_usage_sensor_disabled(mock_data_coordinator):
@@ -73,7 +73,8 @@ def test_data_usage_sensor_disabled(mock_data_coordinator):
     sensor.async_write_ha_state = MagicMock()
     sensor._handle_coordinator_update()
 
-    assert sensor.native_value == "Disabled"
+    assert sensor.native_value is None
+    assert sensor.extra_state_attributes["status"] == "disabled"
     assert (
         sensor.extra_state_attributes["reason"]
         == "Traffic analysis is not enabled for this network."

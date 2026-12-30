@@ -325,7 +325,7 @@ async def _parse_webhook_request(
     """Parse the JSON payload from a webhook request."""
     try:
         data = await request.json()
-    except (ValueError, UnicodeDecodeError, ContentTypeError):
+    except ValueError, UnicodeDecodeError, ContentTypeError:
         _LOGGER.warning("Received invalid JSON in webhook %s", webhook_id)
         return None
     if not isinstance(data, dict):

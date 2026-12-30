@@ -110,8 +110,10 @@ class MerakiRFProfileSelect(MerakiSelect):
 
     async def async_select_option(self, option: str) -> None:
         """Change the selected RF profile with optimistic UI and rollback."""
-        rf_profiles = (self.coordinator.data or {}).get("rf_profiles", {}).get(
-            self._network_id, []
+        rf_profiles = (
+            (self.coordinator.data or {})
+            .get("rf_profiles", {})
+            .get(self._network_id, [])
         )
         profile_id = None
         if option != "None":

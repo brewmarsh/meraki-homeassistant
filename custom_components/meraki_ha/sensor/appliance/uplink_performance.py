@@ -136,7 +136,7 @@ class MerakiUplinkPerformanceSensor(MerakiSensor):
                 if value is not None:
                     try:
                         return float(value)
-                    except (ValueError, TypeError):
+                    except ValueError, TypeError:
                         _LOGGER.debug(
                             "Could not convert uplink value '%s' to float for "
                             "interface '%s', metric '%s' on entity '%s'. "

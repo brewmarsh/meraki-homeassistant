@@ -95,9 +95,7 @@ class MerakiClientBlockerSwitch(MerakiSwitch):
             self,
             "_attr_is_on",
             True,
-            lambda: self.coordinator.async_unblock_client(
-                self._client_mac, network_id
-            ),
+            lambda: self.coordinator.async_unblock_client(self._client_mac, network_id),
             f"allowing internet for {self._client_mac}",
         )
 

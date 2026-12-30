@@ -25,25 +25,25 @@ MOCK_DATA = {
 
 
 @pytest.fixture(autouse=True)
-def verify_cleanup() -> Generator[None, None, None]:
+def verify_cleanup() -> Generator[None]:
     """Override verify_cleanup to avoid spurious thread errors."""
     yield
 
 
 @pytest.fixture(autouse=True)
-def bypass_platform_setup() -> Generator[None, None, None]:
+def bypass_platform_setup() -> Generator[None]:
     """Bypass platform setup to avoid AttributeErrors."""
     yield
 
 
 @pytest.fixture(autouse=True)
-def mock_http() -> Generator[None, None, None]:
+def mock_http() -> Generator[None]:
     """Mock http component to avoid AttributeErrors."""
     yield
 
 
 @pytest.fixture(autouse=True)
-def mock_frontend() -> Generator[None, None, None]:
+def mock_frontend() -> Generator[None]:
     """Mock frontend component to avoid AttributeErrors."""
     yield
 
@@ -51,7 +51,7 @@ def mock_frontend() -> Generator[None, None, None]:
 @pytest.fixture
 async def setup_integration(
     hass: HomeAssistant,
-) -> AsyncGenerator[MockConfigEntry, None]:
+) -> AsyncGenerator[MockConfigEntry]:
     """Set up the Meraki integration."""
     config_entry = MockConfigEntry(
         domain=DOMAIN,

@@ -100,20 +100,21 @@ async def test_vpn_select_entity(
     # Action 2: Provide an explicit AsyncMock for the nested network call
     mock_meraki_client.appliance.update_vpn_status = AsyncMock()
 
+    mock_meraki_client.async_close = AsyncMock()
     with (
         patch(
-            "custom_components.meraki_ha.__init__.create_api_client",
-            return_value=mock_meraki_client,
-        ),
-        patch(
-            "custom_components.meraki_ha.create_api_client",
+            "custom_components.meraki_ha.create_meraki_client",
             return_value=mock_meraki_client,
         ),
         patch(
             "custom_components.meraki_ha.coordinators.base.DataFetchManager",
             return_value=mock_data_fetch_manager,
         ),
-        patch("custom_components.meraki_ha.async_register_webhook", return_value=None),
+        patch(
+            "custom_components.meraki_ha.async_setup_webhook_lifecycle",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
     ):
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
         await hass.async_block_till_done()

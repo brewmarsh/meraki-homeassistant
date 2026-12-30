@@ -134,14 +134,7 @@ async def _prepare_discovery_service_and_entities(
         devices = [devices]
 
     discovery_service = DeviceDiscoveryService(
-        MagicMock(),  # main_coordinator
-        mock_coordinator,  # device_coordinator
-        MagicMock(),  # switch_coordinator
-        MagicMock(),  # camera_coordinator
-        mock_coordinator,  # sensor_coordinator
-        MagicMock(),  # wireless_coordinator
-        MagicMock(),  # appliance_coordinator
-        MagicMock(),  # client_coordinator
+        mock_coordinator,
         MagicMock(),  # config_entry
         MagicMock(),  # meraki_client
         MagicMock(),  # camera_service
@@ -264,8 +257,8 @@ async def test_async_setup_mt10_sensors(
         mock_coordinator_with_mt_devices, mt10_device
     )
 
-    # MT10 has Temperature, Humidity, Battery, (Signal Strength skipped)
-    assert len(entities) == 3
+    # MT10 has Connectivity, Temperature, Humidity, Battery (Signal Strength skipped)
+    assert len(entities) == 4
 
     sensors_by_key = _get_entities_map_by_key(entities)
 
@@ -290,8 +283,8 @@ async def test_async_setup_mt15_sensors(
         mock_coordinator_with_mt_devices, mt15_device
     )
 
-    # MT15 total: 6 readings + 2 buttons + 3 device info = 11
-    assert len(entities) == 11
+    # MT15 total: connectivity + 6 readings + 2 buttons + 3 device info = 12
+    assert len(entities) == 12
 
     sensors_by_key = _get_entities_map_by_key(entities)
 
@@ -320,7 +313,7 @@ async def test_async_setup_mt12_sensors(
         mock_coordinator_with_mt_devices, mt12_device
     )
 
-    assert len(entities) == 2
+    assert len(entities) == 3
 
     entities_by_key = _get_entities_map_by_key(entities)
 
@@ -353,7 +346,7 @@ async def test_async_setup_mt40_sensors(
         mock_coordinator_with_mt_devices, mt40_device
     )
 
-    assert len(entities) == 8
+    assert len(entities) == 9
 
     entities_by_key = _get_entities_map_by_key(entities)
 

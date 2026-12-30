@@ -59,10 +59,10 @@ async def async_step_reauth_confirm(
         except ConfigEntryAuthFailed:
             _LOGGER.warning("Reauthentication failed: Invalid credentials.")
             errors["base"] = "invalid_auth"
-        except (InvalidOrgID, ValueError):
+        except InvalidOrgID, ValueError:
             _LOGGER.warning("Reauthentication failed: Invalid Organization ID.")
             errors["base"] = "invalid_org_id"
-        except (MerakiConnectionError, aiohttp.ClientError):
+        except MerakiConnectionError, aiohttp.ClientError:
             _LOGGER.error("Reauthentication failed: Cannot connect to Meraki API.")
             errors["base"] = "cannot_connect"
         except Exception as err:  # pylint: disable=broad-except

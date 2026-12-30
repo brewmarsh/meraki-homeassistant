@@ -87,7 +87,10 @@ class MerakiMainCoordinator(MerakiBaseCoordinator[dict[str, Any]]):
 
             if "429" in str(err):
                 raise UpdateFailed(f"Meraki API rate limit: {err}") from err
-            raise UpdateFailed(f"Error fetching Meraki data: {err}") from err
+            stale_data, _ = self.update_processor.process_failure(
+                err, self.last_successful_data
+            )
+            return stale_data
 
     async def _execute_update_cycle(self) -> dict[str, Any]:
         """Execute the tiered update cycle."""

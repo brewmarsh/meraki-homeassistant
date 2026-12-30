@@ -144,7 +144,10 @@ class MerakiClient:
         dashboard = self.dashboard
         self.dashboard = None
         if hasattr(dashboard, "__aexit__"):
-            await dashboard.__aexit__(None, None, None)
+            try:
+                await dashboard.__aexit__(None, None, None)
+            except OSError as err:
+                _LOGGER.debug("Ignoring SDK cache write error on close: %s", err)
 
     def _extract_network_id(
         self, args: tuple[Any, ...], kwargs: dict[str, Any]

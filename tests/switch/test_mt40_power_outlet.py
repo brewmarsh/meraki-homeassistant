@@ -70,7 +70,7 @@ def mt40_power_outlet_switch(
     mock_coordinator_with_mt40_data: MagicMock,  # Mock of MerakiDataCoordinator
     mock_config_entry: ConfigEntry,
     mock_meraki_client: MagicMock,  # Mock of MerakiApiClientProtocol
-) -> Generator[MerakiMt40PowerOutlet, None, None]:
+) -> Generator[MerakiMt40PowerOutlet]:
     """Fixture for an initialized MerakiMt40PowerOutlet instance."""
     device_info: MerakiDevice = mock_coordinator_with_mt40_data.data["mt40-1"]
     switch = MerakiMt40PowerOutlet(

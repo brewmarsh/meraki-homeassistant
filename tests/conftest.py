@@ -20,7 +20,7 @@ from tests.const import (
 
 
 @pytest.fixture(autouse=True)
-def cleanup_ipsk_manager(hass: HomeAssistant) -> Generator[None, None, None]:
+def cleanup_ipsk_manager(hass: HomeAssistant) -> Generator[None]:
     """Ensure IPSKManager is unloaded after tests to avoid lingering timers."""
     yield
     if DOMAIN in hass.data and "ipsk_manager" in hass.data[DOMAIN]:
@@ -28,7 +28,7 @@ def cleanup_ipsk_manager(hass: HomeAssistant) -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def mock_aiortc() -> Generator[None, None, None]:
+def mock_aiortc() -> Generator[None]:
     """Mock aiortc modules cleanly with teardown restoration."""
     targets = ("aiortc", "aiortc.contrib", "aiortc.contrib.media")
     saved = {name: sys.modules.get(name) for name in targets}
@@ -63,13 +63,13 @@ def mock_frontend(hass: HomeAssistant) -> None:
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(
     enable_custom_integrations: None,
-) -> Generator[None, None, None]:
+) -> Generator[None]:
     """Enable custom integrations defined in the test dir."""
     yield
 
 
 @pytest.fixture
-def bypass_platform_setup() -> Generator[None, None, None]:
+def bypass_platform_setup() -> Generator[None]:
     """Bypass platform setup to avoid hass_frontend dependency."""
     with patch("homeassistant.setup.async_setup_component", return_value=True):
         yield

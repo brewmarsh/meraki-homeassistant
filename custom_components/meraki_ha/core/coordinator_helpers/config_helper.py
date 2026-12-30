@@ -87,7 +87,7 @@ def get_coordinator_config(entry: ConfigEntry) -> CoordinatorConfig:
         )
         if scan_interval <= 0:
             scan_interval = DEFAULT_SCAN_INTERVAL
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         scan_interval = DEFAULT_SCAN_INTERVAL
 
     update_interval = timedelta(seconds=scan_interval)

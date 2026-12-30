@@ -128,10 +128,12 @@ class MerakiEntity[T: "MerakiBaseCoordinator"](CoordinatorEntity[T]):
         currently_available = self.available
         if not currently_available and not self._was_unavailable:
             self._was_unavailable = True
-            _LOGGER.warning("Entity %s is unavailable", self.entity_id or self.name)
+            _LOGGER.warning(
+                "Entity %s is unavailable", self.entity_id or self.unique_id
+            )
         elif currently_available and self._was_unavailable:
             self._was_unavailable = False
-            _LOGGER.info("Entity %s is back online", self.entity_id or self.name)
+            _LOGGER.info("Entity %s is back online", self.entity_id or self.unique_id)
         super()._handle_coordinator_update()
 
     @property
