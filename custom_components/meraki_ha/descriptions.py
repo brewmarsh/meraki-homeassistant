@@ -12,16 +12,27 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     UnitOfApparentPower,
-    UnitOfDensity,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfEnergy,
     UnitOfFrequency,
     UnitOfPower,
-    UnitOfRatio,
     UnitOfSoundPressure,
     UnitOfTemperature,
 )
+
+try:
+    from homeassistant.const import UnitOfDensity, UnitOfRatio
+
+    _UG_M3: str = UnitOfDensity.MICROGRAMS_PER_CUBIC_METER
+    _PPM: str = UnitOfRatio.PARTS_PER_MILLION
+except ImportError:  # Home Assistant < 2026.8
+    from homeassistant.const import (  # type: ignore[attr-defined]
+        CONCENTRATION_MICROGRAMS_PER_CUBIC_METER as _UG_M3,
+    )
+    from homeassistant.const import (
+        CONCENTRATION_PARTS_PER_MILLION as _PPM,
+    )
 
 MT_POWER_FACTOR_DESCRIPTION = SensorEntityDescription(
     key="powerFactor",
@@ -78,7 +89,7 @@ MT_PM25_DESCRIPTION = SensorEntityDescription(
     name="PM2.5",
     device_class=SensorDeviceClass.PM25,
     state_class=SensorStateClass.MEASUREMENT,
-    native_unit_of_measurement=UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
+    native_unit_of_measurement=_UG_M3,
 )
 
 MT_TVOC_DESCRIPTION = SensorEntityDescription(
@@ -86,7 +97,7 @@ MT_TVOC_DESCRIPTION = SensorEntityDescription(
     name="TVOC",
     device_class=SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS,
     state_class=SensorStateClass.MEASUREMENT,
-    native_unit_of_measurement=UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
+    native_unit_of_measurement=_UG_M3,
 )
 
 MT_CO2_DESCRIPTION = SensorEntityDescription(
@@ -94,7 +105,7 @@ MT_CO2_DESCRIPTION = SensorEntityDescription(
     name="CO2",
     device_class=SensorDeviceClass.CO2,
     state_class=SensorStateClass.MEASUREMENT,
-    native_unit_of_measurement=UnitOfRatio.PARTS_PER_MILLION,
+    native_unit_of_measurement=_PPM,
 )
 
 MT_NOISE_DESCRIPTION = SensorEntityDescription(
