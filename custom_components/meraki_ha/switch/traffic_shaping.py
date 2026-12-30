@@ -21,6 +21,7 @@ class MerakiTrafficShapingSwitch(MerakiNetworkEntity, SwitchEntity):
     """Representation of a Meraki Traffic Shaping switch."""
 
     coordinator: MerakiSwitchCoordinator
+    _attr_has_entity_name = True
 
     def __init__(
         self,

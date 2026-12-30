@@ -40,7 +40,6 @@ class AppliancePortBinarySensor(MerakiBinarySensor):
             f"{device.serial}_appliance_port_{self._port.number}_connectivity"
         )
         self._attr_name = f"Port {self._port.number}"
-        self._last_state = None
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -60,12 +59,7 @@ class AppliancePortBinarySensor(MerakiBinarySensor):
                     continue
                 if port.number == self._port.number:
                     self._port = port
-
-                    # Only trigger an expensive UI write if the status actually changed
-                    current_state = self.is_on
-                    if self._last_state != current_state:
-                        self._last_state = current_state
-                        self.async_write_ha_state()
+                    self.async_write_ha_state()
                     return
 
     @property

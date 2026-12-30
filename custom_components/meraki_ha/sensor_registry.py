@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from homeassistant.helpers.entity import Entity
 
+from .binary_sensor.device.wan_connectivity import (
+    MerakiWAN1ConnectivitySensor,
+    MerakiWAN2ConnectivitySensor,
+)
 from .sensor.device.camera_analytics import (
     MerakiPersonCountSensor,
     MerakiVehicleCountSensor,
@@ -14,8 +18,6 @@ from .sensor.device.connected_clients import MerakiDeviceConnectedClientsSensor
 from .sensor.device.data_usage import MerakiDataUsageSensor
 from .sensor.device.device_status import MerakiDeviceStatusSensor
 from .sensor.device.meraki_firmware_status import MerakiFirmwareStatusSensor
-from .sensor.device.meraki_wan1_connectivity import MerakiWAN1ConnectivitySensor
-from .sensor.device.meraki_wan2_connectivity import MerakiWAN2ConnectivitySensor
 from .sensor.device.poe_usage import MerakiPoeUsageSensor
 
 SensorClassList = list[type[Entity]]

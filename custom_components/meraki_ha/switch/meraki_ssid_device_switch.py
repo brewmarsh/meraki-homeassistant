@@ -211,9 +211,7 @@ class MerakiSSIDEnabledSwitch(MerakiSSIDBaseSwitch):
             "enabled",
             rf_profile,
         )
-        network = coordinator.get_network(self._network_id)
-        network_name = network.name if network else f"Network {self._network_id}"
-        self._attr_name = f"{network_name} SSID {ssid_data['name']} Enabled"
+        self._attr_name = f"SSID {ssid_data['name']} Enabled"
 
     @property
     def available(self) -> bool:
@@ -249,6 +247,4 @@ class MerakiSSIDBroadcastSwitch(MerakiSSIDBaseSwitch):
             "visible",
             rf_profile,
         )
-        network = coordinator.get_network(self._network_id)
-        network_name = network.name if network else f"Network {self._network_id}"
-        self._attr_name = f"{network_name} SSID {ssid_data['name']} Broadcast"
+        self._attr_name = f"SSID {ssid_data['name']} Broadcast"

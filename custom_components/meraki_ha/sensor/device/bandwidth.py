@@ -78,10 +78,9 @@ class MerakiBandwidthSensor(MerakiSensor, SensorEntity):
                 if value is None:
                     return None
 
-                # Meraki returns bytes, we want Megabits per second
-                # Assuming the history interval is 60s (default)
-                # (Bytes * 8) / (1024 * 1024) / 60
-                megabits = (value * 8) / (1024 * 1024)
-                return round(megabits / 60, 2)
+                # Meraki returns bytes over a 60s history interval.
+                # UnitOfDataRate.MEGABITS_PER_SECOND is decimal SI (10^6 bits/s).
+                megabits = (float(value) * 8.0) / 1_000_000.0
+                return round(megabits / 60.0, 2)
 
         return None

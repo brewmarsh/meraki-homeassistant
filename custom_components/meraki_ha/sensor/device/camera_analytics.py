@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.sensor import SensorStateClass
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from ...coordinators import MerakiCameraCoordinator
@@ -21,6 +22,7 @@ class MerakiAnalyticsSensor(MerakiSensor):
     """Base class for Meraki analytics sensors."""
 
     coordinator: MerakiCameraCoordinator
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(
         self,

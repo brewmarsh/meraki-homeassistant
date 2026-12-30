@@ -44,7 +44,6 @@ class SwitchPortSensor(MerakiBinarySensor):
         # Use prefix to prevent collisions between different port types
         self._attr_unique_id = f"{device.serial}_{port_prefix}_{port_id}_connectivity"
         self._attr_name = f"Port {port_id}"
-        self._last_state = None
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -70,13 +69,7 @@ class SwitchPortSensor(MerakiBinarySensor):
                 port_id = self._port.get("portId") or self._port.get("number")
                 if port.get("portId") == port_id or port.get("number") == port_id:
                     self._port = port
-
-                    # Action 2: Only trigger an expensive UI write if
-                    # the port status actually changed
-                    current_state = self.is_on
-                    if self._last_state != current_state:
-                        self._last_state = current_state
-                        self.async_write_ha_state()
+                    self.async_write_ha_state()
                     return
 
     @property

@@ -10,7 +10,7 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from custom_components.meraki_ha.discovery.entities import MerakiSignalStrengthSensor
+from custom_components.meraki_ha.descriptions import MT_SIGNAL_STRENGTH_DESCRIPTION
 from custom_components.meraki_ha.discovery.service import DeviceDiscoveryService
 from custom_components.meraki_ha.types import MerakiDevice
 
@@ -154,7 +154,10 @@ async def _prepare_discovery_service_and_entities(
     # Filter out Signal Strength sensors for MT devices as per the hardware constants
     entities: list[Entity] = []
     for entity in discovery_service.all_entities:
-        if isinstance(entity, MerakiSignalStrengthSensor):
+        if (
+            getattr(entity, "entity_description", None)
+            == MT_SIGNAL_STRENGTH_DESCRIPTION
+        ):
             device_obj = getattr(entity, "_device", None)
             if device_obj and device_obj.model and device_obj.model.startswith("MT"):
                 continue
