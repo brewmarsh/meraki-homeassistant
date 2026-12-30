@@ -22,6 +22,49 @@ from .base import MerakiBaseCoordinator
 _LOGGER = logging.getLogger(__name__)
 
 
+_SLOW_POLL_SCALAR_FIELDS: tuple[str, ...] = (
+    "firmware_upgrades",
+    "button_press",
+    "outlet_status",
+    "temperature",
+    "humidity",
+    "co2",
+    "tvoc",
+    "battery",
+    "ambient_noise",
+    "pm25",
+    "real_power",
+    "apparent_power",
+    "power_factor",
+    "current",
+    "voltage",
+    "door_open",
+    "water_present",
+    "frequency",
+    "energy",
+)
+
+_SLOW_POLL_TOP_KEYS: tuple[str, ...] = (
+    "sensor_readings",
+    "appliance_uplink_statuses",
+    "firmware_upgrades",
+)
+
+
+def _copy_device_slow_fields(device: MerakiDevice, prev: MerakiDevice) -> None:
+    """Copy slow-poll fields from a previous device snapshot when absent."""
+    if not device.readings and prev.readings:
+        device.readings = prev.readings
+    if not device.sensor_relationships and prev.sensor_relationships:
+        device.sensor_relationships = prev.sensor_relationships
+    for field_name in _SLOW_POLL_SCALAR_FIELDS:
+        if (
+            getattr(device, field_name, None) is None
+            and (prev_val := getattr(prev, field_name, None)) is not None
+        ):
+            setattr(device, field_name, prev_val)
+
+
 def _preserve_slow_poll_fields(
     devices: list[Any], previous_devices: dict[str, MerakiDevice]
 ) -> None:
@@ -29,15 +72,22 @@ def _preserve_slow_poll_fields(
     for device in devices:
         if not isinstance(device, MerakiDevice) or not device.serial:
             continue
-        prev = previous_devices.get(device.serial)
-        if not prev:
-            continue
-        if device.readings is None and prev.readings is not None:
-            device.readings = prev.readings
-        if device.firmware_upgrades is None and prev.firmware_upgrades is not None:
-            device.firmware_upgrades = prev.firmware_upgrades
-        if device.button_press is None and prev.button_press is not None:
-            device.button_press = prev.button_press
+        if prev := previous_devices.get(device.serial):
+            _copy_device_slow_fields(device, prev)
+
+
+def _preserve_slow_poll_data(
+    data: dict[str, Any], previous_data: dict[str, Any]
+) -> None:
+    """Preserve slow-poll coordinator dict keys across fast polls."""
+    if not previous_data:
+        return
+    for key in _SLOW_POLL_TOP_KEYS:
+        if not data.get(key) and previous_data.get(key) is not None:
+            data[key] = previous_data[key]
+    for key, value in previous_data.items():
+        if key.startswith("switch_ports_") and key not in data:
+            data[key] = value
 
 
 class MerakiMainCoordinator(MerakiBaseCoordinator[dict[str, Any]]):
@@ -116,8 +166,10 @@ class MerakiMainCoordinator(MerakiBaseCoordinator[dict[str, Any]]):
             _LOGGER.warning("API call returned no data.")
             return self.last_successful_data
 
-        if not is_slow_poll and "devices" in data:
-            _preserve_slow_poll_fields(data["devices"], self.devices_by_serial)
+        if not is_slow_poll:
+            _preserve_slow_poll_data(data, self.last_successful_data)
+            if "devices" in data:
+                _preserve_slow_poll_fields(data["devices"], self.devices_by_serial)
 
         self._propagate_org_id(data)
 

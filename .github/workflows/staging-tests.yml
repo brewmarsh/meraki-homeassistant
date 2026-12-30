@@ -400,13 +400,15 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Browsers
-        run: npx playwright install --with-deps
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+        run: npx playwright install --with-deps chromium
 
       - name: Run Playwright UI Tests
         shell: bash
         run: |
           set -o pipefail
-          if ! npx playwright test 2>&1 | tee playwright_output.txt; then
+          if ! npx playwright test --project=chromium 2>&1 | tee playwright_output.txt; then
             echo "FAILED_STEP_NAME=Run Playwright UI Tests" >> $GITHUB_ENV
             {
               echo "CI_ERROR_DETAILS<<EOF"
@@ -416,6 +418,7 @@ jobs:
             exit 1
           fi
         env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
           BASE_URL: ${{ secrets.HA_STAGING_URL }}
           HA_TOKEN: ${{ secrets.HA_STAGING_TOKEN }}
 
