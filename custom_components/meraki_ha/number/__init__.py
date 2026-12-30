@@ -8,6 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from custom_components.meraki_ha.const.integration import DOMAIN
 from custom_components.meraki_ha.const.platform import PLATFORM_NUMBER
+from custom_components.meraki_ha.types import MerakiRuntimeData
 
 from .setup_helpers import async_setup_numbers
 
@@ -20,9 +21,13 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> bool:
     """Set up Meraki number entities from a config entry."""
-    if config_entry.entry_id not in hass.data[DOMAIN]:
-        return False
-    coordinator = hass.data[DOMAIN][config_entry.entry_id]["main_coordinator"]
+    runtime_data = getattr(config_entry, "runtime_data", None)
+    if isinstance(runtime_data, MerakiRuntimeData):
+        coordinator = runtime_data.coordinator
+    else:
+        if config_entry.entry_id not in hass.data.get(DOMAIN, {}):
+            return False
+        coordinator = hass.data[DOMAIN][config_entry.entry_id]["main_coordinator"]
 
     try:
         number_entities = async_setup_numbers(hass, config_entry, coordinator)

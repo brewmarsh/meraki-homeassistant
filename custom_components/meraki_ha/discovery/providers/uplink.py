@@ -46,12 +46,11 @@ def _get_entities_for_device(hass: Any, device_serial: str) -> list[er.RegistryE
     """Retrieve all entities for a device."""
     ent_reg = er.async_get(hass)
     dev_reg = dr.async_get(hass)
-    device_entry = dev_reg.async_get_device(identifiers={(DOMAIN, device_serial)})
-
-    if not device_entry:
+    devices = dev_reg.async_get_devices(identifiers={(DOMAIN, device_serial)})
+    if not devices:
         return []
 
-    return er.async_entries_for_device(ent_reg, device_entry.id)
+    return er.async_entries_for_device(ent_reg, devices[0].id)
 
 
 def _get_registry_interfaces(

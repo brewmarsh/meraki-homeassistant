@@ -65,9 +65,9 @@ def test_base_meraki_entity_device(mock_coordinator):
 
     # Verify DeviceInfo
     device_info = entity.device_info
-    assert device_info["identifiers"] == {("meraki_ha", "Q2XX-XXXX-XXXX")}
-    assert device_info["model"] == "MR56"
-    assert device_info["sw_version"] == "MR 27.1"
+    assert device_info.identifiers == {("meraki_ha", "Q2XX-XXXX-XXXX")}
+    assert device_info.model == "MR56"
+    assert device_info.sw_version == "MR 27.1"
 
 
 def test_base_meraki_entity_network(mock_coordinator):
@@ -81,8 +81,8 @@ def test_base_meraki_entity_network(mock_coordinator):
 
     # Verify DeviceInfo
     device_info = entity.device_info
-    assert device_info["identifiers"] == {("meraki_ha", "network_N_12345")}
-    assert device_info["model"] == "Network Controller Service"
+    assert device_info.identifiers == {("meraki_ha", "network_N_12345")}
+    assert device_info.model == "Network Controller Service"
 
 
 def test_base_meraki_entity_unavailable(mock_coordinator):

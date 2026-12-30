@@ -70,7 +70,7 @@ async def test_button_initialization(
     assert button.icon == "mdi:restart"
     device_info = button.device_info
     assert device_info is not None
-    assert device_info["identifiers"] == {("meraki_ha", "Q2XX-XXXX-XXXX")}
+    assert device_info.identifiers == {("meraki_ha", "Q2XX-XXXX-XXXX")}
 
 
 async def test_button_press(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -22,12 +22,10 @@ from ..core.coordinator_helpers.update_processor import UpdateProcessor
 from ..core.managers import PendingUpdateManager, PollingManager
 from ..core.models import MerakiDevice, MerakiNetwork
 
-T = TypeVar("T")
-
 _LOGGER = logging.getLogger(__name__)
 
 
-class MerakiBaseCoordinator(DataUpdateCoordinator[T], Generic[T]):
+class MerakiBaseCoordinator[T](DataUpdateCoordinator[T]):
     """Base coordinator for Meraki API data."""
 
     config_entry: ConfigEntry
@@ -72,10 +70,10 @@ class MerakiBaseCoordinator(DataUpdateCoordinator[T], Generic[T]):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}_{name}",
             update_interval=self.config.update_interval,
         )
-        self.config_entry = entry
 
         self.update_processor = UpdateProcessor(
             hass=hass,

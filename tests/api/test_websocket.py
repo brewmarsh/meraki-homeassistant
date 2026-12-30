@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.meraki_ha.api.websocket import async_setup_websocket_api
 from custom_components.meraki_ha.const.api import DATA_CLIENT
@@ -300,6 +300,8 @@ async def test_ipsk_create(
 ) -> None:
     """Test creating a guest key."""
     hass.data.setdefault(DOMAIN, {})
+    entry = MockConfigEntry(domain=DOMAIN, entry_id="test_entry")
+    entry.add_to_hass(hass)
 
     mock_manager = MagicMock()
     mock_manager.create_guest_key = AsyncMock(return_value={"id": "new_key"})

@@ -12,13 +12,35 @@ from homeassistant.components.update import (
     UpdateEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinators.main import MerakiMainCoordinator
 from .core.models.device import MerakiDevice
 from .entity import MerakiEntity
+from .types import MerakiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up Meraki firmware update entities from a config entry."""
+    runtime_data = getattr(config_entry, "runtime_data", None)
+    if not isinstance(runtime_data, MerakiRuntimeData):
+        return
+    coordinator = runtime_data.coordinator
+    entities = [
+        MerakiUpdateEntity(coordinator, device, config_entry)
+        for device in coordinator.devices_by_serial.values()
+        if device.serial
+    ]
+    if entities:
+        async_add_entities(entities)
 
 
 class MerakiUpdateEntity(MerakiEntity[MerakiMainCoordinator], UpdateEntity):

@@ -58,10 +58,10 @@ def test_client_status_sensor(mock_coordinator):
     assert sensor1.extra_state_attributes["usage_sent"] == 100
 
     # Verify DeviceInfo
-    assert sensor1.device_info["identifiers"] == {(DOMAIN, "00:11:22:33:44:55")}
-    assert sensor1.device_info["name"] == "Meraki My Laptop"
-    assert sensor1.device_info["model"] == "Client"
-    assert sensor1.device_info["via_device"] == (DOMAIN, "Q2XX-XXXX-XXXX")
+    assert sensor1.device_info.identifiers == {(DOMAIN, "00:11:22:33:44:55")}
+    assert sensor1.device_info.name == "Meraki My Laptop"
+    assert sensor1.device_info.model == "Client"
+    assert sensor1.device_info.via_device == (DOMAIN, "Q2XX-XXXX-XXXX")
 
     # Test Offline Client
     sensor2 = MerakiClientStatusSensor(mock_coordinator, client2_data, config_entry)
@@ -74,7 +74,7 @@ def test_client_status_sensor(mock_coordinator):
     assert sensor2.icon == "mdi:lan-connect"
     assert sensor2.extra_state_attributes["ip_address"] == "192.168.1.101"
     # Name fallback to IP/MAC
-    assert sensor2.device_info["name"] == "Meraki 192.168.1.101"
+    assert sensor2.device_info.name == "Meraki 192.168.1.101"
 
     # Test Update Logic
     # Simulate client going offline

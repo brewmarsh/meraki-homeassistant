@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.meraki_ha.const.integration import DOMAIN
 
@@ -29,6 +29,7 @@ async def test_static_path_registration(
 
     mock_api_client = MagicMock()
     mock_api_client.async_setup = AsyncMock()
+    mock_api_client.async_close = AsyncMock()
     mock_api_client.unregister_webhook = AsyncMock()
     mock_dfm = MagicMock()
     mock_dfm.async_initialize = AsyncMock()
@@ -36,18 +37,20 @@ async def test_static_path_registration(
     mock_dfm.get_sensor_data = AsyncMock(return_value={})
     mock_dfm.get_device_data = AsyncMock(return_value={})
 
-    # Action 1: Use patch.object to mock the method on the instance
     with (
         patch.object(hass.http, "async_register_static_paths") as mock_register,
         patch(
-            "custom_components.meraki_ha.create_api_client",
+            "custom_components.meraki_ha.create_meraki_client",
             return_value=mock_api_client,
         ),
         patch(
             "custom_components.meraki_ha.coordinators.base.DataFetchManager",
             return_value=mock_dfm,
         ),
-        patch("custom_components.meraki_ha.async_register_webhook", return_value=None),
+        patch(
+            "custom_components.meraki_ha.setup_helpers.async_register_webhook",
+            return_value=None,
+        ),
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()

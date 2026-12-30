@@ -12,6 +12,7 @@ from custom_components.meraki_ha.const.config import (
     CONF_ENABLE_PORT_SENSORS,
 )
 from custom_components.meraki_ha.const.integration import DOMAIN
+from custom_components.meraki_ha.types import MerakiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,13 +24,15 @@ async def async_setup_entry(
 ) -> bool:
     """Set up Meraki sensor entities from a config entry."""
     from ..discovery.entities import MerakiSignalStrengthSensor
-    from ..discovery.service import DeviceDiscoveryService
 
-    if config_entry.entry_id not in hass.data[DOMAIN]:
-        return False
-
-    entry_data = hass.data[DOMAIN][config_entry.entry_id]
-    discovery_service: DeviceDiscoveryService = entry_data["discovery_service"]
+    runtime_data = getattr(config_entry, "runtime_data", None)
+    if isinstance(runtime_data, MerakiRuntimeData):
+        discovery_service = runtime_data.discovery_service
+    else:
+        if config_entry.entry_id not in hass.data.get(DOMAIN, {}):
+            return False
+        entry_data = hass.data[DOMAIN][config_entry.entry_id]
+        discovery_service = entry_data["discovery_service"]
     enable_ports = config_entry.options.get(CONF_ENABLE_PORT_SENSORS, False)
 
     # Entities have already been discovered in __init__.py

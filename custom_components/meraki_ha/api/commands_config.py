@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -19,10 +20,17 @@ from custom_components.meraki_ha.const.websocket import (
 )
 
 from ..helpers.serialization import to_serializable
-from .utils import handle_ws_error
+from .utils import (
+    get_config_entry_data,
+    get_meraki_config_entry,
+    handle_ws_error,
+    strip_sensitive_ws_data,
+)
 
 if TYPE_CHECKING:
     from ..coordinators.main import MerakiMainCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @callback
@@ -34,10 +42,10 @@ def async_register_config_commands(hass: HomeAssistant) -> None:
         ws_get_config,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_GET_CONFIG,
                 vol.Required("config_entry_id"): str,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
     websocket_api.async_register_command(
@@ -46,10 +54,10 @@ def async_register_config_commands(hass: HomeAssistant) -> None:
         ws_subscribe_meraki_data,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_SUBSCRIBE_MERAKI_DATA,
                 vol.Required("config_entry_id"): str,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
     websocket_api.async_register_command(
@@ -58,9 +66,9 @@ def async_register_config_commands(hass: HomeAssistant) -> None:
         ws_get_version,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): vol.All(str, WS_CMD_GET_VERSION),
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
     websocket_api.async_register_command(
@@ -69,11 +77,11 @@ def async_register_config_commands(hass: HomeAssistant) -> None:
         ws_update_options,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_UPDATE_OPTIONS,
                 vol.Required("config_entry_id"): str,
                 vol.Required("options"): dict,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
     websocket_api.async_register_command(
@@ -82,15 +90,16 @@ def async_register_config_commands(hass: HomeAssistant) -> None:
         ws_update_enabled_networks,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_UPDATE_ENABLED_NETWORKS,
                 vol.Required("config_entry_id"): str,
                 vol.Required("enabled_networks"): [str],
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_get_config(
@@ -99,19 +108,17 @@ async def ws_get_config(
     msg: dict[str, Any],
 ) -> None:
     """Handle get_config command."""
-    config_entry_id = msg["config_entry_id"]
-
-    if DOMAIN not in hass.data or config_entry_id not in hass.data[DOMAIN]:
-        connection.send_error(msg["id"], "not_found", "Config entry not found")
+    coordinator: MerakiMainCoordinator | None = get_config_entry_data(
+        hass, connection, msg, msg["config_entry_id"], "main_coordinator"
+    )
+    if coordinator is None:
         return
 
-    coordinator: MerakiMainCoordinator = hass.data[DOMAIN][config_entry_id][
-        "main_coordinator"
-    ]
-    data = to_serializable(coordinator.data)
+    data = strip_sensitive_ws_data(to_serializable(coordinator.data))
     connection.send_result(msg["id"], data)
 
 
+@websocket_api.require_admin
 @callback
 def ws_subscribe_meraki_data(
     hass: HomeAssistant,
@@ -120,31 +127,28 @@ def ws_subscribe_meraki_data(
 ) -> None:
     """Subscribe to Meraki data updates."""
     try:
-        config_entry_id = msg["config_entry_id"]
-
-        if DOMAIN not in hass.data or config_entry_id not in hass.data[DOMAIN]:
-            connection.send_error(msg["id"], "not_found", "Config entry not found")
+        coordinator: MerakiMainCoordinator | None = get_config_entry_data(
+            hass, connection, msg, msg["config_entry_id"], "main_coordinator"
+        )
+        if coordinator is None:
             return
-
-        coordinator: MerakiMainCoordinator = hass.data[DOMAIN][config_entry_id][
-            "main_coordinator"
-        ]
 
         @callback
         def async_send_update() -> None:
-            """Send update to client."""
-            data = to_serializable(coordinator.data)
+            """Send sanitized update to client."""
+            data = strip_sensitive_ws_data(to_serializable(coordinator.data))
             connection.send_message(websocket_api.event_message(msg["id"], data))
 
-        # Send initial data
-        data = to_serializable(coordinator.data)
-        connection.send_result(msg["id"], data)
-
-        # Register for updates
         cancel_subscription = coordinator.async_add_listener(async_send_update)
         connection.subscriptions[msg["id"]] = cancel_subscription
-    except Exception as err:  # pylint: disable=broad-except
-        connection.send_error(msg["id"], "unknown_error", str(err))
+
+        data = strip_sensitive_ws_data(to_serializable(coordinator.data))
+        connection.send_result(msg["id"], data)
+    except Exception:  # pylint: disable=broad-except
+        _LOGGER.exception("Error subscribing to Meraki data")
+        connection.send_error(
+            msg["id"], "unknown_error", "Failed to subscribe to Meraki data"
+        )
 
 
 @websocket_api.async_response
@@ -156,10 +160,10 @@ async def ws_get_version(
 ) -> None:
     """Handle get_version command."""
     integration = await async_get_integration(hass, DOMAIN)
-    version = str(integration.version)
-    connection.send_result(msg["id"], {"version": version})
+    connection.send_result(msg["id"], {"version": str(integration.version)})
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_update_options(
@@ -167,19 +171,17 @@ async def ws_update_options(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle update_options command."""
-    config_entry_id = msg["config_entry_id"]
-    options = msg["options"]
-
-    entry = hass.config_entries.async_get_entry(config_entry_id)
-    if not entry:
-        connection.send_error(msg["id"], "not_found", "Config entry not found")
+    """Handle update_options command (admin only, Meraki entries only)."""
+    entry = get_meraki_config_entry(hass, connection, msg, msg["config_entry_id"])
+    if entry is None:
         return
 
-    hass.config_entries.async_update_entry(entry, options=options)
+    new_options = {**entry.options, **msg["options"]}
+    hass.config_entries.async_update_entry(entry, options=new_options)
     connection.send_result(msg["id"], {"success": True})
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_update_enabled_networks(
@@ -187,16 +189,11 @@ async def ws_update_enabled_networks(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle update_enabled_networks command."""
-    config_entry_id = msg["config_entry_id"]
-    enabled_networks = msg["enabled_networks"]
-
-    entry = hass.config_entries.async_get_entry(config_entry_id)
-    if not entry:
-        connection.send_error(msg["id"], "not_found", "Config entry not found")
+    """Handle update_enabled_networks command (admin only, Meraki entries only)."""
+    entry = get_meraki_config_entry(hass, connection, msg, msg["config_entry_id"])
+    if entry is None:
         return
 
-    new_options = dict(entry.options)
-    new_options["enabled_networks"] = enabled_networks
+    new_options = {**entry.options, "enabled_networks": msg["enabled_networks"]}
     hass.config_entries.async_update_entry(entry, options=new_options)
     connection.send_result(msg["id"], {"success": True})

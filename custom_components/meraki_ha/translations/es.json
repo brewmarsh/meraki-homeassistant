@@ -2,11 +2,10 @@
   "config": {
     "step": {
       "user": {
-        "title": "Credenciales de Meraki",
-        "description": "Introduzca su clave de API de Meraki y su ID de organización.",
+        "title": "Credenciales de Cisco Meraki",
+        "description": "Introduce tu clave API de Cisco Meraki Dashboard.",
         "data": {
-          "api_key": "Clave de API de Meraki",
-          "organization_id": "ID de organización de Meraki"
+          "api_key": "Clave API de Cisco Meraki"
         }
       },
       "reauth": {
@@ -58,13 +57,37 @@
           "enable_vpn_management": "Expone interruptores para alternar la configuración de VPN de sitio a sitio.",
           "enable_camera_sense": "Habilitar entidades de análisis Meraki MV Sense."
         }
+      },
+      "org": {
+        "title": "Seleccionar organización",
+        "description": "Elige la organización de Cisco Meraki a monitorear.",
+        "data": {
+          "organization_id": "Organización de Cisco Meraki"
+        }
+      },
+      "networks": {
+        "title": "Seleccionar redes",
+        "description": "Elige qué redes Meraki incluir en Home Assistant.",
+        "data": {
+          "enabled_networks": "Redes habilitadas"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Volver a autenticar Cisco Meraki",
+        "description": "La clave API para la organización {org_id} ya no es válida. Introduce una nueva clave API de Cisco Meraki.",
+        "data": {
+          "api_key": "Clave API de Cisco Meraki",
+          "organization_id": "ID de organización de Cisco Meraki"
+        }
       }
     },
     "error": {
       "invalid_auth": "Clave de API no válida",
       "invalid_org_id": "El ID de la organización es incorrecto o no es accesible con la clave de API proporcionada",
       "cannot_connect": "No se puede conectar a la API de Meraki",
-      "unknown": "Ocurrió un error desconocido"
+      "unknown": "Ocurrió un error desconocido",
+      "no_orgs": "No se encontraron organizaciones de Cisco Meraki para esta clave API",
+      "no_networks": "No se encontraron redes para la organización seleccionada"
     },
     "abort": {
       "reauth_successful": "Reautenticación exitosa",

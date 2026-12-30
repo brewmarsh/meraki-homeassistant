@@ -113,5 +113,5 @@ async def test_vlan_sensor_creation(mock_coordinator):
     # resolve_device_info.
     # So assertions on device_info should verify Virtual Controller pattern.
 
-    assert sensor.device_info["identifiers"] == {(DOMAIN, "network_net1")}
-    assert sensor.device_info["name"] == "Site: Test Network"
+    assert sensor.device_info.identifiers == {(DOMAIN, "network_net1")}
+    assert sensor.device_info.name == "Site: Test Network"

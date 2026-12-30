@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
@@ -16,37 +17,29 @@ from custom_components.meraki_ha.const.config import (
 )
 
 from .authentication import validate_meraki_credentials
+from .core.errors import InvalidOrgID, MerakiConnectionError
 
 if TYPE_CHECKING:
     from .config_flow import MerakiConfigFlow
-
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_step_reauth(
     self: MerakiConfigFlow,
+    entry_data: Mapping[str, Any],
+) -> config_entries.ConfigFlowResult:
+    """Handle initiation of reauthentication."""
+    return await self.async_step_reauth_confirm()
+
+
+async def async_step_reauth_confirm(
+    self: MerakiConfigFlow,
     user_input: dict[str, Any] | None = None,
 ) -> config_entries.ConfigFlowResult:
-    """
-    Handle reauthentication for the Meraki integration.
-
-    Args:
-    ----
-        self: The config flow handler.
-        user_input: The user input.
-
-    Returns
-    -------
-        The flow result.
-
-    """
+    """Handle reauthentication credential submission."""
     errors: dict[str, str] = {}
-    existing_entry = self.hass.config_entries.async_get_entry(
-        self.context["entry_id"],
-    )
-    if not existing_entry:
-        return self.async_abort(reason="unknown_entry")
+    reauth_entry = self._get_reauth_entry()
 
     if user_input is not None:
         try:
@@ -55,38 +48,31 @@ async def async_step_reauth(
                 user_input[CONF_MERAKI_API_KEY],
                 user_input[CONF_MERAKI_ORG_ID],
             )
-
-            updated_data = {
-                **existing_entry.data,
-                CONF_MERAKI_API_KEY: user_input[CONF_MERAKI_API_KEY],
-                CONF_MERAKI_ORG_ID: user_input[CONF_MERAKI_ORG_ID],
-            }
-
-            self.hass.config_entries.async_update_entry(
-                existing_entry,
-                data=updated_data,
-            )
-            await self.hass.config_entries.async_reload(existing_entry.entry_id)
             _LOGGER.info("Meraki reauthentication successful.")
-            return self.async_abort(reason="reauth_successful")
-
+            return self.async_update_reload_and_abort(
+                reauth_entry,
+                data_updates={
+                    CONF_MERAKI_API_KEY: user_input[CONF_MERAKI_API_KEY],
+                    CONF_MERAKI_ORG_ID: user_input[CONF_MERAKI_ORG_ID],
+                },
+            )
         except ConfigEntryAuthFailed:
             _LOGGER.warning("Reauthentication failed: Invalid credentials.")
             errors["base"] = "invalid_auth"
-        except ValueError:
+        except (InvalidOrgID, ValueError):
             _LOGGER.warning("Reauthentication failed: Invalid Organization ID.")
             errors["base"] = "invalid_org_id"
-        except aiohttp.ClientError:
+        except (MerakiConnectionError, aiohttp.ClientError):
             _LOGGER.error("Reauthentication failed: Cannot connect to Meraki API.")
             errors["base"] = "cannot_connect"
-        except Exception as e:
-            _LOGGER.error("An unexpected error occurred during reauth: %s", e)
+        except Exception as err:  # pylint: disable=broad-except
+            _LOGGER.error("An unexpected error occurred during reauth: %s", err)
             errors["base"] = "unknown"
 
-    org_id = existing_entry.data.get(CONF_MERAKI_ORG_ID, "")
+    org_id = reauth_entry.data.get(CONF_MERAKI_ORG_ID, "")
 
     return self.async_show_form(
-        step_id="reauth",
+        step_id="reauth_confirm",
         data_schema=vol.Schema(
             {
                 vol.Required(CONF_MERAKI_API_KEY): str,
@@ -94,7 +80,5 @@ async def async_step_reauth(
             }
         ),
         errors=errors,
-        description_placeholders={
-            "org_id": org_id,
-        },
+        description_placeholders={"org_id": org_id},
     )

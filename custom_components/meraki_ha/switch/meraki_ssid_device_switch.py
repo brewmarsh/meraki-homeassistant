@@ -63,7 +63,6 @@ class MerakiSSIDBaseSwitch(MerakiEntity, SwitchEntity):
             "splashPage": ssid_data.get("splashPage"),
             "bandSelection": ssid_data.get("bandSelection"),
             "ipAssignmentMode": ssid_data.get("ipAssignmentMode"),
-            "psk": ssid_data.get("psk"),
             "wpaEncryptionMode": ssid_data.get("wpaEncryptionMode"),
             "perClientBandwidthLimitUp": ssid_data.get("perClientBandwidthLimitUp"),
             "perClientBandwidthLimitDown": ssid_data.get("perClientBandwidthLimitDown"),
@@ -210,7 +209,7 @@ class MerakiSSIDBaseSwitch(MerakiEntity, SwitchEntity):
             if self.unique_id:
                 self.coordinator.cancel_pending_update(self.unique_id)
 
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             _LOGGER.error(
                 "Timeout updating SSID %s %s: %s",
                 self._ssid_name,

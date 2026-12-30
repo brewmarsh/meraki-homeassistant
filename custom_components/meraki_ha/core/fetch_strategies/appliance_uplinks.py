@@ -40,8 +40,13 @@ class ApplianceUplinkHelper:
                 ):
                     if isinstance(result, list):
                         all_results.extend(result)
-            except Exception:  # pylint: disable=broad-except
-                continue
+            except Exception as err:  # pylint: disable=broad-except
+                _LOGGER.debug(
+                    "Failed fetching uplink performance via %s for %s: %s",
+                    method_name,
+                    network_id,
+                    err,
+                )
 
         return all_results
 

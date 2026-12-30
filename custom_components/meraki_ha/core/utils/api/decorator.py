@@ -1,15 +1,21 @@
 """API error handling decorator."""
 
+from __future__ import annotations
+
 import functools
 import logging
 from collections.abc import Awaitable, Callable, Coroutine
 from json import JSONDecodeError
-from typing import Any, TypeVar, cast
+from typing import Any, cast
 
 from aiohttp import ClientError
-from meraki.exceptions import APIError  # type: ignore
+from meraki.exceptions import APIError, AsyncAPIError
 
-from ...errors import MerakiConnectionError, MerakiInformationalError
+from ...errors import (
+    MerakiAuthenticationError,
+    MerakiConnectionError,
+    MerakiInformationalError,
+)
 from .errors import RetryRequest
 from .handlers import (
     handle_api_exception,
@@ -17,13 +23,10 @@ from .handlers import (
     handle_unexpected_error,
 )
 
-# Type variable for generic function return type
-T = TypeVar("T")
-
 _LOGGER = logging.getLogger(__name__)
 
 
-def handle_meraki_errors(
+def handle_meraki_errors[T](
     func: Callable[..., Awaitable[T]],
 ) -> Callable[..., Coroutine[Any, Any, T]]:
     """Decorate to handle Meraki API errors consistently."""
@@ -47,7 +50,7 @@ def handle_meraki_errors(
     return cast(Callable[..., Coroutine[Any, Any, T]], wrapper)
 
 
-async def _execute_api_call(
+async def _execute_api_call[T](
     func: Callable[..., Awaitable[T]],
     args: tuple[Any, ...],
     kwargs: dict[str, Any],
@@ -56,9 +59,11 @@ async def _execute_api_call(
     """Execute a single API call and handle exceptions."""
     try:
         return await func(*args, **kwargs)
+    except MerakiAuthenticationError:
+        raise
     except (JSONDecodeError, MerakiConnectionError) as err:
         return cast(T, handle_invalid_response_error(func, err))
-    except (APIError, MerakiInformationalError) as err:
+    except (APIError, AsyncAPIError, MerakiInformationalError) as err:
         return cast(
             T,
             await handle_api_exception(err, func, args, kwargs, retry_context),

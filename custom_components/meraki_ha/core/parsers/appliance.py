@@ -63,9 +63,21 @@ def parse_appliance_data(
                 _LOGGER.debug("Matched uplink data for %s", serial)
                 uplinks = status.get("uplinks", [])
                 device.appliance_uplink_statuses = uplinks
-                # Initialize uplinks with status data;
-                # will be enriched with performance metrics later
-                device.uplinks = uplinks
+                # Preserve already-merged performance metrics per interface
+                existing_by_iface = {
+                    u["interface"]: u
+                    for u in (device.uplinks or [])
+                    if isinstance(u, dict) and "interface" in u
+                }
+                if existing_by_iface:
+                    device.uplinks = [
+                        {**existing_by_iface.get(u.get("interface", ""), {}), **u}
+                        if isinstance(u, dict)
+                        else u
+                        for u in uplinks
+                    ]
+                else:
+                    device.uplinks = uplinks
                 break
 
     # Also parse appliance ports if available

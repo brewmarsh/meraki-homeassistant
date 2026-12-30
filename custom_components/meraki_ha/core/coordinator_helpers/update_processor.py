@@ -93,13 +93,13 @@ def update_device_registry_info(
         if not device.serial:
             continue
 
-        ha_device = dev_reg.async_get_device(
+        ha_devices = dev_reg.async_get_devices(
             identifiers={(DOMAIN, device.serial)},
         )
-        if not ha_device:
+        if not ha_devices:
             continue
 
-        entities_for_device = er.async_entries_for_device(ent_reg, ha_device.id)
+        entities_for_device = er.async_entries_for_device(ent_reg, ha_devices[0].id)
         if entities_for_device:
             device.entity_id = _get_primary_entity_id(entities_for_device)
 

@@ -29,7 +29,7 @@ class MerakiNetworkClientsSensor(MerakiNetworkEntity, SensorEntity):
         coordinator: MerakiMainCoordinator,
         config_entry: ConfigEntry,
         network_data: MerakiNetwork,
-        network_control_service: "NetworkControlService",
+        network_control_service: NetworkControlService,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, config_entry, network_data)

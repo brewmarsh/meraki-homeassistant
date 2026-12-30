@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -12,7 +13,7 @@ from homeassistant.const import (
     CONF_PLATFORM,
     CONF_TYPE,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
@@ -29,7 +30,7 @@ TRIGGER_SCHEMA = DEVICE_TRIGGER_BASE_SCHEMA.extend(
 )
 
 
-def _get_meraki_serial(device: dr.DeviceEntry) -> str | None:
+def _get_meraki_serial(device: Any) -> str | None:
     """Extract Meraki serial from device identifiers."""
     for identifier in device.identifiers:
         if identifier[0] == DOMAIN:
@@ -57,7 +58,7 @@ async def async_get_triggers(
     ]
 
 
-def _is_trigger_match(data: dict[str, Any], serial: str) -> bool:
+def _is_trigger_match(data: Mapping[str, Any], serial: str) -> bool:
     """Check if event data matches the device serial."""
     if data.get("deviceSerial") == serial:
         return True
@@ -86,13 +87,15 @@ async def async_attach_trigger(
     if not serial:
         return lambda: None
 
+    job = HassJob(action)
+
     @callback
     def handle_event(event: Event) -> None:
         data = event.data
 
         if _is_trigger_match(data, serial):
-            hass.async_run_job(
-                action,
+            hass.async_run_hass_job(
+                job,
                 {
                     "trigger": {
                         **config,

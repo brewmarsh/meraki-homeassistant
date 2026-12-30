@@ -30,13 +30,13 @@ def async_register_network_commands(hass: HomeAssistant) -> None:
         ws_get_network_events,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_GET_NETWORK_EVENTS,
                 vol.Required("config_entry_id"): str,
                 vol.Optional("network_id"): str,
-                vol.Optional("per_page"): int,
+                vol.Optional("per_page"): vol.All(int, vol.Range(min=1, max=1000)),
                 vol.Optional("product_type"): str,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
     websocket_api.async_register_command(
@@ -45,15 +45,16 @@ def async_register_network_commands(hass: HomeAssistant) -> None:
         ws_timed_access_get_policies,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_TIMED_ACCESS_GET_POLICIES,
                 vol.Required("config_entry_id"): str,
                 vol.Required("network_id"): str,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_get_network_events(
@@ -61,7 +62,7 @@ async def ws_get_network_events(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle get_network_events command."""
+    """Handle get_network_events command (admin only)."""
     config_entry_id = msg["config_entry_id"]
     network_id = msg.get("network_id")
 
@@ -75,7 +76,7 @@ async def ws_get_network_events(
     if client is None:
         return
 
-    params = {}
+    params: dict[str, Any] = {}
     if "per_page" in msg:
         params["per_page"] = msg["per_page"]
     if "product_type" in msg:
@@ -85,6 +86,7 @@ async def ws_get_network_events(
     connection.send_result(msg["id"], to_serializable(events))
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_timed_access_get_policies(
@@ -92,7 +94,7 @@ async def ws_timed_access_get_policies(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle timed_access/get_policies command."""
+    """Handle timed_access/get_policies command (admin only)."""
     config_entry_id = msg["config_entry_id"]
     network_id = msg["network_id"]
 

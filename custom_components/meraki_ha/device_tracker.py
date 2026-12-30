@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const.integration import DOMAIN
 from .coordinators import MerakiMainCoordinator
 from .entity import MerakiDeviceTracker
+from .types import MerakiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,11 +24,14 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Meraki device tracker platform."""
-    if config_entry.entry_id not in hass.data[DOMAIN]:
-        return
-
-    entry_data = hass.data[DOMAIN][config_entry.entry_id]
-    discovery_service = entry_data["discovery_service"]
+    runtime_data = getattr(config_entry, "runtime_data", None)
+    if isinstance(runtime_data, MerakiRuntimeData):
+        discovery_service = runtime_data.discovery_service
+    else:
+        if config_entry.entry_id not in hass.data.get(DOMAIN, {}):
+            return
+        entry_data = hass.data[DOMAIN][config_entry.entry_id]
+        discovery_service = entry_data["discovery_service"]
 
     # Entities have already been discovered in __init__.py
     entities = []
@@ -64,18 +68,18 @@ class MerakiClientTracker(MerakiDeviceTracker[MerakiMainCoordinator]):
 
         from .core.utils.naming_utils import standardize_device_name
 
+        via_device = (
+            (DOMAIN, str(client_data["recentDeviceSerial"]))
+            if client_data.get("recentDeviceSerial")
+            else None
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._client_mac)},
             name=standardize_device_name(client_name),
             manufacturer=client_data.get("manufacturer", "Cisco Meraki"),
             model="Client",
+            via_device=via_device,
         )
-
-        if client_data.get("recentDeviceSerial"):
-            self._attr_device_info["via_device"] = (
-                DOMAIN,
-                str(client_data["recentDeviceSerial"]),
-            )
 
         self._attr_name = client_name
         self._attr_unique_id = f"{self._client_mac}_device_tracker"

@@ -157,7 +157,7 @@ class UniversalHandler(BaseDeviceHandler):
         self.capabilities = (
             capabilities
             if capabilities is not None
-            else DEVICE_CAPABILITIES.get(device.model, DEFAULT_CAPS)[:]
+            else self._resolve_capabilities(device.model)
         )
 
         # Fallback: if model is unknown but product_type indicates wireless, add ssids
@@ -169,6 +169,18 @@ class UniversalHandler(BaseDeviceHandler):
         self._camera_service = camera_service
         self._control_service = control_service
         self._network_control_service = network_control_service
+
+    @staticmethod
+    def _resolve_capabilities(model: str | None) -> list[str]:
+        """Resolve device capabilities using exact match then longest prefix match."""
+        if not model:
+            return DEFAULT_CAPS[:]
+        if model in DEVICE_CAPABILITIES:
+            return DEVICE_CAPABILITIES[model][:]
+        for prefix in sorted(DEVICE_CAPABILITIES, key=len, reverse=True):
+            if model.startswith(prefix):
+                return DEVICE_CAPABILITIES[prefix][:]
+        return DEFAULT_CAPS[:]
 
     async def discover_entities(self) -> AsyncIterator[Entity]:
         """Discover entities based on capabilities."""

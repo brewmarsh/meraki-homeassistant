@@ -125,16 +125,23 @@ class MerakiMtSensor(MerakiSensor, RestoreSensor):
 
         snake_target = re.sub(r"(?<!^)(?=[A-Z])", "_", target_key).lower()
 
+        metric_aliases: dict[str, tuple[str, ...]] = {
+            "energy": ("energy_kWh", "energy"),
+            "energy_kwh": ("energy_kWh", "energy"),
+            "door": ("door_open",),
+            "noise": ("ambient_noise",),
+            "realPower": ("real_power",),
+            "real_power": ("real_power",),
+            "powerFactor": ("power_factor",),
+            "power_factor": ("power_factor",),
+        }
+
         fallback_keys = [
             target_key,
             snake_target,
             target_key.replace("_", ""),
-            "energy_kWh",
-            "energy",
-            "door_open",
-            "ambient_noise",
-            "real_power",
-            "power_factor",
+            *metric_aliases.get(target_key, ()),
+            *metric_aliases.get(snake_target, ()),
         ]
 
         for fk in fallback_keys:

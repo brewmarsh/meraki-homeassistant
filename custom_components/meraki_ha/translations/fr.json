@@ -2,11 +2,10 @@
   "config": {
     "step": {
       "user": {
-        "title": "Informations d'identification Meraki",
-        "description": "Entrez votre clé API Meraki et votre ID d'organisation.",
+        "title": "Identifiants Cisco Meraki",
+        "description": "Saisissez votre clé API Cisco Meraki Dashboard.",
         "data": {
-          "api_key": "Clé API Meraki",
-          "organization_id": "ID d'organisation Meraki"
+          "api_key": "Clé API Cisco Meraki"
         }
       },
       "reauth": {
@@ -58,13 +57,37 @@
           "enable_vpn_management": "Expose les commutateurs pour basculer les paramètres VPN de site à site.",
           "enable_camera_sense": "Activer les entités d'analyse Meraki MV Sense."
         }
+      },
+      "org": {
+        "title": "Sélectionner l'organisation",
+        "description": "Choisissez l'organisation Cisco Meraki à surveiller.",
+        "data": {
+          "organization_id": "Organisation Cisco Meraki"
+        }
+      },
+      "networks": {
+        "title": "Sélectionner les réseaux",
+        "description": "Choisissez les réseaux Meraki à inclure dans Home Assistant.",
+        "data": {
+          "enabled_networks": "Réseaux activés"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Réauthentifier Cisco Meraki",
+        "description": "La clé API pour l'organisation {org_id} n'est plus valide. Veuillez saisir une nouvelle clé API Cisco Meraki.",
+        "data": {
+          "api_key": "Clé API Cisco Meraki",
+          "organization_id": "ID d'organisation Cisco Meraki"
+        }
       }
     },
     "error": {
       "invalid_auth": "Clé API non valide",
       "invalid_org_id": "L'ID de l'organisation est incorrect ou n'est pas accessible avec la clé API fournie",
       "cannot_connect": "Impossible de se connecter à l'API Meraki",
-      "unknown": "Une erreur inconnue s'est produite"
+      "unknown": "Une erreur inconnue s'est produite",
+      "no_orgs": "Aucune organisation Cisco Meraki trouvée pour cette clé API",
+      "no_networks": "Aucun réseau trouvé pour l'organisation sélectionnée"
     },
     "abort": {
       "reauth_successful": "Réauthentification réussie",

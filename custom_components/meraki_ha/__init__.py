@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
@@ -27,6 +26,7 @@ from .services.device_control_service import DeviceControlService
 from .services.network_control_service import NetworkControlService
 from .services.switch_port_service import SwitchPortService
 from .setup_helpers import async_setup_frontend, async_setup_webhook_lifecycle
+from .types import MerakiConfigEntry, MerakiRuntimeData
 from .webhook import async_unregister_webhook
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,42 +37,46 @@ CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Meraki component."""
     hass.data.setdefault(DOMAIN, {})
+    await async_setup_services(hass)
+    await async_setup_frontend(hass)
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: MerakiConfigEntry) -> bool:
     """Set up Meraki from a config entry."""
     _LOGGER.debug("Setting up Meraki config entry: %s", entry.entry_id)
+    hass.data.setdefault(DOMAIN, {})
 
-    # Perform migrations
     await async_migrate_entities(hass, entry.entry_id)
 
-    # 1. Initialize API Client
+    api_client = create_meraki_client(hass, entry)
     try:
-        api_client = create_meraki_client(hass, entry)
         await api_client.async_setup()
     except MerakiAuthenticationError as err:
+        await api_client.async_close()
         _LOGGER.error("Authentication failed: %s", err)
         raise ConfigEntryAuthFailed(err) from err
     except MerakiConnectionError as err:
+        await api_client.async_close()
         _LOGGER.error("Connection failed: %s", err)
-        return False
+        raise ConfigEntryNotReady(err) from err
 
-    # 2. Initialize Discovery & Main Coordinator
-    # We fetch static data once at startup to use across all coordinators
-    static_data = {}
-    main_coordinator = MerakiMainCoordinator(hass, entry, api_client, static_data)
+    main_coordinator = MerakiMainCoordinator(hass, entry, api_client, {})
+    try:
+        await main_coordinator.async_config_entry_first_refresh()
+    except Exception:
+        await api_client.async_close()
+        raise
 
-    # 3. Initialize Repositories and Services
     repository = MerakiRepository(api_client)
-    camera_repository = CameraRepository(api_client, entry.data[CONF_MERAKI_ORG_ID])
-
+    camera_repository = CameraRepository(
+        api_client, entry.data.get(CONF_MERAKI_ORG_ID, "")
+    )
     camera_service = CameraService(camera_repository)
     control_service = DeviceControlService(repository)
     network_control_service = NetworkControlService(api_client, main_coordinator)
     switch_port_service = SwitchPortService(repository)
 
-    # 4. Setup Discovery Service
     discovery_service = DeviceDiscoveryService(
         main_coordinator,
         entry,
@@ -81,48 +85,74 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         control_service,
         network_control_service,
     )
+    await discovery_service.discover_entities()
 
-    await async_setup_services(hass)
+    runtime_data = MerakiRuntimeData(
+        api_client=api_client,
+        coordinator=main_coordinator,
+        discovery_service=discovery_service,
+        camera_service=camera_service,
+        control_service=control_service,
+        network_control_service=network_control_service,
+        switch_port_service=switch_port_service,
+    )
+    entry.runtime_data = runtime_data
 
-    # Store for platforms and cleanup
+    # Keep transitional hass.data mapping aligned until all consumers migrate
     hass.data[DOMAIN][entry.entry_id] = {
         "api_client": api_client,
+        "meraki_client": api_client,
+        "coordinator": main_coordinator,
         "main_coordinator": main_coordinator,
+        "camera_coordinator": main_coordinator,
+        "switch_coordinator": main_coordinator,
+        "camera_service": camera_service,
         "discovery_service": discovery_service,
         "switch_port_service": switch_port_service,
     }
 
-    # 5. Handle Webhook Lifecycle (Registration/Unregistration)
-    await async_setup_webhook_lifecycle(hass, entry, api_client, main_coordinator)
+    webhook_id = await async_setup_webhook_lifecycle(
+        hass, entry, api_client, main_coordinator
+    )
+    runtime_data.webhook_id = webhook_id
 
-    # 6. Initialize Static Paths and Frontend
-    await async_setup_frontend(hass)
-
-    # 7. Perform initial discovery and platform setup
-    # We do this after storing data so platforms can access it immediately
-    await main_coordinator.async_config_entry_first_refresh()
-    await discovery_service.async_setup_platforms()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: MerakiConfigEntry) -> bool:
     """Unload a config entry."""
     _LOGGER.debug("Unloading Meraki config entry: %s", entry.entry_id)
 
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unload_ok:
+        return False
 
-    if unload_ok:
-        data = hass.data[DOMAIN].pop(entry.entry_id)
+    entry_data = hass.data.get(DOMAIN, {}).pop(entry.entry_id, {})
+    runtime_data: MerakiRuntimeData | None = getattr(entry, "runtime_data", None)
 
-        # Unregister webhook if configured
-        if "webhook_id" in data:
-            await async_unregister_webhook(hass, data["webhook_id"], data["api_client"])
+    webhook_id = (
+        runtime_data.webhook_id if runtime_data else entry_data.get("webhook_id")
+    )
+    api_client = (
+        runtime_data.api_client if runtime_data else entry_data.get("api_client")
+    )
 
-    return unload_ok
+    if webhook_id and api_client:
+        await async_unregister_webhook(hass, webhook_id, api_client, entry.entry_id)
+        hass.data.get(DOMAIN, {}).pop(webhook_id, None)
+
+    if api_client and hasattr(api_client, "async_close"):
+        await api_client.async_close()
+
+    return True
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload config entry."""
-    await async_unload_entry(hass, entry)
-    await async_setup_entry(hass, entry)
+async def async_reload_entry(hass: HomeAssistant, entry: MerakiConfigEntry) -> None:
+    """Reload config entry when options are updated."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+update_listener = async_reload_entry

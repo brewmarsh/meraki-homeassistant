@@ -17,7 +17,7 @@ from custom_components.meraki_ha.const.websocket import (
 )
 
 from ..helpers.serialization import to_serializable
-from .utils import handle_ws_error
+from .utils import get_meraki_config_entry, handle_ws_error
 
 if TYPE_CHECKING:
     from ..services.ipsk_manager import IPSKManager
@@ -34,11 +34,11 @@ def async_register_guest_commands(hass: HomeAssistant) -> None:
         ws_get_guest_keys,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_GET_GUEST_KEYS,
                 vol.Optional("config_entry_id"): str,
                 vol.Optional("network_id"): str,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
     websocket_api.async_register_command(
@@ -47,16 +47,18 @@ def async_register_guest_commands(hass: HomeAssistant) -> None:
         ws_create_guest_key,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_CREATE_GUEST_KEY,
                 vol.Required("config_entry_id"): str,
                 vol.Required("network_id"): str,
                 vol.Required("ssid_number"): str,
-                vol.Required("duration_minutes"): int,
+                vol.Required("duration_minutes"): vol.All(
+                    int, vol.Range(min=1, max=43200)
+                ),
                 vol.Optional("name"): str,
                 vol.Optional("passphrase"): str,
                 vol.Optional("group_policy_id"): str,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
     websocket_api.async_register_command(
@@ -65,14 +67,15 @@ def async_register_guest_commands(hass: HomeAssistant) -> None:
         ws_revoke_guest_key,
         vol.Schema(
             {
+                vol.Required("id"): int,
                 vol.Required("type"): WS_CMD_REVOKE_GUEST_KEY,
                 vol.Required("identity_psk_id"): str,
-            },
-            extra=vol.ALLOW_EXTRA,
+            }
         ),
     )
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_get_guest_keys(
@@ -80,7 +83,7 @@ async def ws_get_guest_keys(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle IPSK/get command."""
+    """Handle IPSK/get command (admin only)."""
     config_entry_id = msg.get("config_entry_id")
     network_id = msg.get("network_id")
 
@@ -95,6 +98,7 @@ async def ws_get_guest_keys(
     connection.send_result(msg["id"], to_serializable(keys))
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_create_guest_key(
@@ -102,7 +106,11 @@ async def ws_create_guest_key(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle IPSK/create command."""
+    """Handle IPSK/create command (admin only)."""
+    entry = get_meraki_config_entry(hass, connection, msg, msg["config_entry_id"])
+    if entry is None:
+        return
+
     if "ipsk_manager" not in hass.data.get(DOMAIN, {}):
         connection.send_error(
             msg["id"], "not_initialized", "IPSK Manager not initialized"
@@ -122,11 +130,14 @@ async def ws_create_guest_key(
             group_policy_id=msg.get("group_policy_id"),
         )
         connection.send_result(msg["id"], to_serializable(key))
-    except Exception as err:  # pylint: disable=broad-except
-        _LOGGER.exception("Error in ws_create_guest_key: %s", err)
-        connection.send_error(msg["id"], "creation_failed", str(err))
+    except Exception:  # pylint: disable=broad-except
+        _LOGGER.exception("Error in ws_create_guest_key")
+        connection.send_error(
+            msg["id"], "creation_failed", "Failed to create guest Wi-Fi key"
+        )
 
 
+@websocket_api.require_admin
 @websocket_api.async_response
 @handle_ws_error
 async def ws_revoke_guest_key(
@@ -134,7 +145,7 @@ async def ws_revoke_guest_key(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle IPSK/revoke command."""
+    """Handle IPSK/revoke command (admin only)."""
     identity_psk_id = msg["identity_psk_id"]
 
     if "ipsk_manager" not in hass.data.get(DOMAIN, {}):

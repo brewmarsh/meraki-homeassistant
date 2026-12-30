@@ -1,14 +1,14 @@
 ---
 rules:
   # Bronze
-  action-setup: pass
+  action-setup: todo
   appropriate-polling: pass
   brands: pass
   common-modules: pass
-  config-flow-test-coverage: pass
+  config-flow-test-coverage: todo
   config-flow: pass
   data_description: pass
-  uses-config-entry-data-and-options-correctly: pass
+  uses-config-entry-data-and-options-correctly: todo
   dependency-transparency: pass
   docs-actions: pass
   docs-high-level-description: pass
@@ -16,29 +16,29 @@ rules:
   docs-removal-instructions: pass
   entity-event-setup: pass
   entity-unique-id: pass
-  has-entity-name: pass
-  runtime-data: pass
+  has-entity-name: todo
+  runtime-data: todo
   test-before-configure: pass
-  test-before-setup: pass
-  unique-config-entry: pass
+  test-before-setup: todo
+  unique-config-entry: todo
 
   # Silver
-  action-exceptions: pass
-  config-entry-unloading: pass
+  action-exceptions: todo
+  config-entry-unloading: todo
   docs-configuration-parameters: pass
   docs-installation-parameters: pass
-  entity-unavailable: pass
+  entity-unavailable: todo
   integration-owner: pass
-  log-when-unavailable: pass
-  parallel-updates: pass
-  reauthentication-flow: pass
-  test-coverage: pass
+  log-when-unavailable: todo
+  parallel-updates: todo
+  reauthentication-flow: todo
+  test-coverage: todo
 
   # Gold
   devices: pass
-  diagnostics: pass
-  discovery-update-info: pass
-  discovery: pass
+  diagnostics: todo
+  discovery-update-info: todo
+  discovery: todo
   docs-data-update: pass
   docs-examples: pass
   docs-known-limitations: pass
@@ -48,16 +48,16 @@ rules:
   docs-use-cases: pass
   dynamic-devices: pass
   entity-category: pass
-  entity-device-class: pass
+  entity-device-class: todo
   entity-disabled-by-default: pass
-  entity-translations: pass
-  exception-translations: pass
-  icon-translations: pass
-  reconfiguration-flow: pass
-  repair-issues: pass
-  stale-devices: pass
+  entity-translations: todo
+  exception-translations: todo
+  icon-translations: todo
+  reconfiguration-flow: todo
+  repair-issues: todo
+  stale-devices: todo
 
   # Platinum
-  async-dependency: pass
-  inject-websession: pass
-  strict-typing: pass
+  async-dependency: todo
+  inject-websession: todo
+  strict-typing: todo

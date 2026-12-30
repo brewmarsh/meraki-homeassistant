@@ -179,6 +179,9 @@ class MerakiAuthentication:
             raise ConfigEntryAuthFailed(
                 f"Unexpected error for org {self.organization_id}: {e}",
             ) from e
+        finally:
+            if hasattr(client, "async_close"):
+                await client.async_close()
 
 
 async def validate_meraki_credentials(
