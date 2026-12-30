@@ -126,30 +126,6 @@ jobs:
             exit 1
           fi
 
-      - name: Install Playwright browsers
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-
-      - name: Run E2E tests (Production Server)
-        id: playwright_test
-        working-directory: frontend
-        shell: bash
-        env:
-          HA_URL: ${{ secrets.HA_PROD_URL }}
-          HA_USERNAME: ${{ secrets.HA_PROD_USERNAME }}
-          HA_PASSWORD: ${{ secrets.HA_PROD_PASSWORD }}
-        run: |
-          set -o pipefail
-          if ! npm run test:e2e 2>&1 | tee playwright_output.txt; then
-            echo "FAILED_STEP_NAME=Run E2E tests" >> $GITHUB_ENV
-            {
-              echo "CI_ERROR_DETAILS<<EOF"
-              cat playwright_output.txt
-              echo "EOF"
-            } >> $GITHUB_ENV
-            exit 1
-          fi
-
       - name: Copy files to Production (rsync)
         shell: bash
         run: |
@@ -186,7 +162,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
         with:
-          python-version: '3.13'
+          python-version: '3.14'
           enable-cache: true
 
       - name: Full integration reset (Production Server)
@@ -197,6 +173,27 @@ jobs:
             {
               echo "CI_ERROR_DETAILS<<EOF"
               tail -n 20 reset_output.txt
+              echo "EOF"
+            } >> $GITHUB_ENV
+            exit 1
+          fi
+
+      - name: Install root Playwright dependencies & run E2E tests (Post-Deploy)
+        id: playwright_test
+        shell: bash
+        env:
+          HA_URL: ${{ secrets.HA_PROD_URL }}
+          HA_USERNAME: ${{ secrets.HA_PROD_USERNAME }}
+          HA_PASSWORD: ${{ secrets.HA_PROD_PASSWORD }}
+        run: |
+          set -o pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          if ! npx playwright test 2>&1 | tee playwright_output.txt; then
+            echo "FAILED_STEP_NAME=Run E2E tests" >> $GITHUB_ENV
+            {
+              echo "CI_ERROR_DETAILS<<EOF"
+              cat playwright_output.txt
               echo "EOF"
             } >> $GITHUB_ENV
             exit 1
