@@ -96,7 +96,7 @@ def _handle_frequency(device: MerakiDevice, reading: dict[str, Any]) -> None:
 def _handle_energy(device: MerakiDevice, reading: dict[str, Any]) -> None:
     energy_data = reading.get("energy") or reading.get("energyUsage")
     if isinstance(energy_data, dict):
-        for key in ("kWh", "energyUsage", "draw", "value"):
+        for key in ("kWh", "energyUsage", "draw", "value", "apparentPower"):
             if energy_data.get(key) is not None:
                 device.energy = energy_data[key]
                 return

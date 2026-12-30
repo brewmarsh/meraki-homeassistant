@@ -159,7 +159,8 @@ def test_appliance_port_sensor_update_no_change(mock_device_coordinator):
     sensor._handle_coordinator_update()
 
     assert sensor.native_value == "connected"
-    sensor.async_write_ha_state.assert_not_called()
+    # Attribute and availability changes always propagate to HA (#3039)
+    sensor.async_write_ha_state.assert_called_once()
 
 
 def test_appliance_port_sensor_edge_cases(mock_device_coordinator):

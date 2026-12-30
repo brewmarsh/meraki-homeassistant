@@ -96,7 +96,7 @@ async def handle_rate_limit(
         if retry_after:
             try:
                 delay = float(retry_after)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 pass
 
     _LOGGER.debug(

@@ -38,7 +38,9 @@ def coordinator(hass):
     ):
         mock_api_client = mock_api_client_class.return_value
         mock_fetch_manager = mock_fetch_manager_class.return_value
+        mock_fetch_manager.async_initialize = AsyncMock()
         mock_fetch_manager.get_sensor_data = AsyncMock()
+        mock_fetch_manager.get_device_data = mock_fetch_manager.get_sensor_data
         mock_fetch_manager.get_all_data = mock_fetch_manager.get_sensor_data
 
         coord = MerakiDataCoordinator(

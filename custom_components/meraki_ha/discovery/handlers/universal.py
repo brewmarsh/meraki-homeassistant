@@ -6,9 +6,6 @@ import logging
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.binary_sensor import BinarySensorEntityDescription
-from homeassistant.components.sensor import SensorEntityDescription
-
 from custom_components.meraki_ha.const.config import (
     CONF_ENABLE_CAMERA_ENTITIES,
     CONF_ENABLE_DEVICE_SENSORS,
@@ -246,6 +243,21 @@ class UniversalHandler(BaseDeviceHandler):
                 e,
             )
 
+    MT_BINARY_CAPS: frozenset[str] = frozenset({"water", "door"})
+    MT_SENSOR_CAPS: frozenset[str] = frozenset(
+        {
+            "temperature",
+            "humidity",
+            "battery",
+            "signal_strength",
+            "co2",
+            "tvoc",
+            "pm25",
+            "noise",
+            "button_press",
+        }
+    )
+
     def _instantiate_single_entity(self, cap: str, provider: Any) -> Entity:
         """Instantiate a single entity from a description or class."""
         coordinator = self._coordinator
@@ -253,9 +265,9 @@ class UniversalHandler(BaseDeviceHandler):
             if hasattr(self, "_sensor_coordinator") and self._sensor_coordinator:
                 coordinator = self._sensor_coordinator
 
-        if isinstance(provider, BinarySensorEntityDescription):
+        if cap in self.MT_BINARY_CAPS:
             return MerakiMtBinarySensor(coordinator, self.device, provider)
-        if isinstance(provider, SensorEntityDescription):
+        if cap in self.MT_SENSOR_CAPS:
             return MerakiMtSensor(coordinator, self.device, provider)
 
         if cap == "status" and self._status_coordinator:

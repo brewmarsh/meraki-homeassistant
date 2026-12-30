@@ -73,6 +73,7 @@ def test_mt40_voltage_sensor(mock_coordinator):
         entity_description=MT_VOLTAGE_DESCRIPTION,
     )
     sensor.hass = MagicMock()
+    sensor.platform = MagicMock()
     sensor.async_write_ha_state = MagicMock()
 
     sensor._handle_coordinator_update()

@@ -32,9 +32,9 @@ class MerakiApiCache:
                 self._locks.pop(key, None)
 
         if len(self._cache) >= self._max_entries:
-            oldest_keys = sorted(
-                self._cache, key=lambda k: self._cache[k][1]
-            )[: max(1, len(self._cache) - self._max_entries + 1)]
+            oldest_keys = sorted(self._cache, key=lambda k: self._cache[k][1])[
+                : max(1, len(self._cache) - self._max_entries + 1)
+            ]
             for key in oldest_keys:
                 self._cache.pop(key, None)
                 lock = self._locks.get(key)

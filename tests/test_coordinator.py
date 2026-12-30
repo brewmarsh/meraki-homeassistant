@@ -1,6 +1,5 @@
 """Tests for the Meraki data coordinator."""
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -32,9 +31,10 @@ def mock_api_client():
 def mock_data_fetch_manager():
     """Fixture for a mocked DataFetchManager."""
     manager = MagicMock()
-    # Action 1: Use AsyncMock for awaited methods
+    manager.async_initialize = AsyncMock()
     manager.get_all_data = AsyncMock()
-    manager.get_device_data = AsyncMock()
+    manager.get_sensor_data = manager.get_all_data
+    manager.get_device_data = manager.get_all_data
     return manager
 
 
@@ -90,7 +90,7 @@ async def test_update_data_handles_errors(coordinator, mock_data_fetch_manager):
 async def test_update_data_handles_timeout(coordinator, mock_data_fetch_manager):
     """Test that _async_update_data handles timeout."""
     # Action 2: Ensure side_effect raises a real exception
-    mock_data_fetch_manager.get_all_data.side_effect = asyncio.TimeoutError()
+    mock_data_fetch_manager.get_all_data.side_effect = TimeoutError()
 
     # Act & Assert
 

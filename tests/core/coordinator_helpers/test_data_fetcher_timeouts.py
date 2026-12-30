@@ -26,7 +26,7 @@ async def clean_exit_wait_for(coro, timeout=None, **kwargs):
             await coro
         except (asyncio.CancelledError, Exception):
             pass
-    raise asyncio.TimeoutError()
+    raise TimeoutError()
 
 
 async def mock_gather_and_close(tasks, **kwargs):
@@ -42,6 +42,7 @@ def mock_client():
     """Mock the Meraki API client."""
     client = MagicMock()
     client._disabled_features = set()
+    client.enabled_networks = None
     client.has_dashboard = True
 
     # Ensure run_with_cache is an AsyncMock and works
@@ -149,23 +150,20 @@ async def test_get_all_data_client_timeout(data_fetch_manager, mock_client):
         MagicMock(return_value=[])
     )
 
-    # Mock client_fetcher to avoid unawaited coroutines
+    # Mock client_fetcher to time out
     data_fetch_manager.client_fetcher.async_fetch_network_clients = AsyncMock(
-        return_value=[]
+        side_effect=TimeoutError("client timeout")
     )
 
-    # We also need detail batch to succeed (or return empty) so we reach client fetch.
     with patch(
         "custom_components.meraki_ha.core.coordinator_helpers.data_fetcher.async_gather_with_timeout",
         new_callable=AsyncMock,
-    ) as mock_gather:
-        # Side effect that returns the values directly
-        mock_gather.side_effect = [{}, clean_exit_wait_for]
+        return_value={},
+    ):
         with patch(
             "custom_components.meraki_ha.core.coordinator_helpers.data_fetcher._LOGGER.error"
         ) as mock_log_error:
             # Client timeout is suppressed, so no exception raised
-            await data_fetch_manager.get_all_data()
-
-            # Verify error was logged
-            mock_log_error.assert_called_with("Timeout during client data fetch")
+            result = await data_fetch_manager.get_all_data()
+            assert result["clients"] == []
+            mock_log_error.assert_called_once()

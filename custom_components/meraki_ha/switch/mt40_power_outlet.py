@@ -64,9 +64,7 @@ class MerakiMt40PowerOutlet(MerakiEntity, SwitchEntity):
 
     async def _async_set_outlet(self, enabled: bool) -> None:
         """Toggle MT40 downstream power with optimistic UI and rollback."""
-        operation = (
-            "enableDownstreamPower" if enabled else "disableDownstreamPower"
-        )
+        operation = "enableDownstreamPower" if enabled else "disableDownstreamPower"
 
         async def _call() -> None:
             if self._device_info.serial is None:

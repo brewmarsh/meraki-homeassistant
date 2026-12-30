@@ -10,7 +10,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.typing import UNDEFINED
+from homeassistant.helpers.typing import Undefined
 
 from ...coordinators import MerakiSensorCoordinator
 from ...core.models.device import MerakiDevice
@@ -37,7 +37,7 @@ class MerakiMtSensor(MerakiSensor, RestoreSensor):
 
         self._attr_has_entity_name = True
 
-        if self.entity_description.name is not UNDEFINED:
+        if self.entity_description.name is not Undefined:
             self._attr_name = cast(str | None, self.entity_description.name)
 
         self._attr_native_value = None
@@ -49,7 +49,7 @@ class MerakiMtSensor(MerakiSensor, RestoreSensor):
         return translations.get(ha_key, ha_key)
 
     def _maybe_get_value(self, value: Any) -> Any | None:
-        return value if value is not UNDEFINED else None
+        return value if value is not Undefined else None
 
     async def async_added_to_hass(self) -> None:
         """Restore previous sensor value only when fresh coordinator data is absent."""
@@ -58,7 +58,7 @@ class MerakiMtSensor(MerakiSensor, RestoreSensor):
             return
         if (last_sensor_data := await self.async_get_last_sensor_data()) is not None:
             value = last_sensor_data.native_value
-            if value is not UNDEFINED:
+            if value is not Undefined:
                 if isinstance(value, (str, float, bool)):
                     self._attr_native_value = value
                 elif isinstance(value, int):
@@ -148,14 +148,14 @@ class MerakiMtSensor(MerakiSensor, RestoreSensor):
 
         for fk in fallback_keys:
             # Try attribute access first (for dataclasses)
-            val = self._maybe_get_value(getattr(self._device, fk, UNDEFINED))
+            val = self._maybe_get_value(getattr(self._device, fk, Undefined))
             if val is not None:
                 self._attr_native_value = val
                 return
 
             # Fallback to dict access (for backward compatibility or nested data)
             if isinstance(self._device, dict):
-                val = self._maybe_get_value(self._device.get(fk, UNDEFINED))
+                val = self._maybe_get_value(self._device.get(fk, Undefined))
                 if val is not None:
                     self._attr_native_value = val
                     return

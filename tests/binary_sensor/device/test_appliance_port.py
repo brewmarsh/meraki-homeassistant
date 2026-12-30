@@ -136,4 +136,5 @@ def test_handle_coordinator_update_no_change(mock_appliance_coordinator):
     sensor._handle_coordinator_update()
 
     assert sensor.is_on is True
-    sensor.async_write_ha_state.assert_not_called()
+    # Attribute and availability changes always propagate to HA (#3039)
+    sensor.async_write_ha_state.assert_called_once()

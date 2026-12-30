@@ -168,7 +168,7 @@ class MerakiAuthentication:
                 e,
             )
             raise
-        except (InvalidOrgID, ConfigEntryAuthFailed):
+        except InvalidOrgID, ConfigEntryAuthFailed:
             raise
         except Exception as e:
             _LOGGER.error(

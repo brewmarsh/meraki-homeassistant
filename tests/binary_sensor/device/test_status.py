@@ -8,17 +8,18 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from custom_components.meraki_ha.binary_sensor.device.status import (
     MerakiConnectivityBinarySensor,
 )
+from custom_components.meraki_ha.core.models.device import MerakiDevice
 
 
 @pytest.fixture
 def mock_device():
     """Mock Meraki device."""
-    device = MagicMock()
-    device.serial = "Q2XX-XXXX-XXXX"
-    device.model = "MR36"
-    device.status = "online"
-    device.status_messages = []
-    return device
+    return MerakiDevice(
+        serial="Q2XX-XXXX-XXXX",
+        model="MR36",
+        status="online",
+        status_messages=[],
+    )
 
 
 @pytest.fixture

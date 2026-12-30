@@ -101,4 +101,7 @@ def test_ssid_device_unification(
     assert switch_identifiers == text_identifiers == rf_select_identifiers
 
     # Verify via_device is NOT present (as it attaches directly to the device)
-    assert "via_device" not in switch_device_info
+    assert (
+        isinstance(switch_device_info.via_device, UndefinedType)
+        or switch_device_info.via_device is None
+    )

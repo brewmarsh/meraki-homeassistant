@@ -1,9 +1,9 @@
 """Tests for the Meraki Device Status Sensor."""
 
-from homeassistant.helpers.device_registry import DeviceInfo
 from unittest.mock import MagicMock
 
 import pytest
+from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.meraki_ha.sensor.device.device_status import (
     MerakiDeviceStatusSensor,
@@ -59,9 +59,7 @@ def mock_device_coordinator() -> MagicMock:
                 return d
         return None
 
-    coordinator.get_device.side_effect: Callable[[str], MerakiDevice | None] = (
-        get_device
-    )
+    coordinator.get_device.side_effect = get_device
     coordinator.last_update_success = True
 
     return coordinator
