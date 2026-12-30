@@ -118,31 +118,74 @@ async def _send_restart_command(session: aiohttp.ClientSession) -> bool:
         return True
 
 
+SHUTDOWN_MAX_CHECKS = 30
+SHUTDOWN_CHECK_INTERVAL = 2
+STARTUP_MAX_CHECKS = 60
+STARTUP_CHECK_INTERVAL = 5
+CONFIG_FLOW_START_RETRIES = 3
+
+
+async def _probe_ha_state(
+    session: aiohttp.ClientSession,
+) -> tuple[bool, str | None, bool]:
+    """Probe HA /api/config and return (reachable, core_state, has_config)."""
+    try:
+        timeout = aiohttp.ClientTimeout(total=5)
+        async with session.get(f"{HA_URL}/api/config", timeout=timeout) as resp:
+            if resp.status != 200:
+                return False, None, False
+            data = await resp.json()
+            state = data.get("state")
+            has_config = "config" in data.get("components", [])
+            return True, str(state) if state is not None else None, has_config
+    except aiohttp.ClientError, TimeoutError:
+        return False, None, False
+
+
+async def _wait_for_shutdown(session: aiohttp.ClientSession) -> bool:
+    """Wait until Home Assistant stops or transitions out of RUNNING state."""
+    for _ in range(SHUTDOWN_MAX_CHECKS):
+        reachable, state, _ = await _probe_ha_state(session)
+        if not reachable or state != "RUNNING":
+            logger.info(
+                "Home Assistant restart in progress (reachable=%s, state=%s).",
+                reachable,
+                state,
+            )
+            return True
+        await asyncio.sleep(SHUTDOWN_CHECK_INTERVAL)
+
+    logger.warning(
+        "Did not observe Home Assistant leaving RUNNING state within %ss; "
+        "continuing to readiness check.",
+        SHUTDOWN_MAX_CHECKS * SHUTDOWN_CHECK_INTERVAL,
+    )
+    return False
+
+
 async def _wait_for_restart(session: aiohttp.ClientSession) -> bool:
-    """Wait for Home Assistant to become available again."""
-    logger.info("Waiting for Home Assistant to restart...")
-    # Wait for HA to go down
-    await asyncio.sleep(10)
+    """Wait for Home Assistant to shut down and finish booting back to RUNNING."""
+    logger.info("Waiting for Home Assistant to shut down and restart...")
+    await _wait_for_shutdown(session)
 
-    max_retries = 30
-    retry_interval = 10
+    for attempt in range(STARTUP_MAX_CHECKS):
+        reachable, state, has_config = await _probe_ha_state(session)
+        if reachable and state == "RUNNING" and has_config:
+            logger.info("✅ Home Assistant is back online and RUNNING.")
+            await asyncio.sleep(5)
+            return True
 
-    for i in range(max_retries):
-        try:
-            async with session.get(f"{HA_URL}/api/") as resp:
-                if resp.status == 200:
-                    logger.info("✅ Home Assistant is back online.")
-                    # Wait a little longer for components to initialize
-                    await asyncio.sleep(15)
-                    return True
-        except aiohttp.ClientError, TimeoutError:
-            pass
+        if attempt % 3 == 0:
+            elapsed = attempt * STARTUP_CHECK_INTERVAL
+            logger.info(
+                "  Still waiting for HA RUNNING... (%ss, reachable=%s, state=%s)",
+                elapsed,
+                reachable,
+                state,
+            )
+        await asyncio.sleep(STARTUP_CHECK_INTERVAL)
 
-        if i % 3 == 0:
-            logger.info(f"  Still waiting... ({i * retry_interval}s)")
-        await asyncio.sleep(retry_interval)
-
-    logger.error("Timed out waiting for Home Assistant to restart.")
+    logger.error("Timed out waiting for Home Assistant to reach RUNNING state.")
     return False
 
 
@@ -227,16 +270,27 @@ async def _start_config_flow(session: aiohttp.ClientSession) -> dict[str, Any] |
     payload = {"handler": "meraki_ha", "show_advanced_options": True}
 
     logger.info("Initiating config flow for meraki_ha...")
-    async with session.post(flow_url, json=payload) as resp:
-        # Accept both 200 (OK) and 201 (Created) as successful responses
-        if resp.status not in (200, 201):
-            logger.error(
-                "Failed to start config flow: %s - %s",
-                resp.status,
-                await resp.text(),
+    for attempt in range(1, CONFIG_FLOW_START_RETRIES + 1):
+        try:
+            async with session.post(flow_url, json=payload) as resp:
+                if resp.status in (200, 201):
+                    return await resp.json()  # type: ignore
+                logger.error(
+                    "Failed to start config flow: %s - %s",
+                    resp.status,
+                    await resp.text(),
+                )
+                return None
+        except (aiohttp.ClientError, TimeoutError) as err:
+            logger.warning(
+                "Connection error starting config flow (attempt %s/%s): %s",
+                attempt,
+                CONFIG_FLOW_START_RETRIES,
+                err,
             )
-            return None
-        return await resp.json()  # type: ignore
+            if attempt < CONFIG_FLOW_START_RETRIES:
+                await asyncio.sleep(5)
+    return None
 
 
 def _extract_select_option_values(field: dict[str, Any]) -> list[str]:

@@ -127,3 +127,36 @@ async def test_delete_with_restart_fallback_skips_restart_when_first_delete_succ
     assert result is True
     mock_delete.assert_awaited_once_with(session)
     mock_restart.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_restart_waits_for_shutdown_then_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test restart wait does not return early while HA is still shutting down."""
+    session = MagicMock()
+    monkeypatch.setattr(reset_integration, "SHUTDOWN_CHECK_INTERVAL", 0)
+    monkeypatch.setattr(reset_integration, "STARTUP_CHECK_INTERVAL", 0)
+
+    # Sequence: still RUNNING before exit -> STOPPING -> offline -> STARTING -> RUNNING
+    probe_results = [
+        (True, "RUNNING", True),
+        (True, "STOPPING", True),
+        (False, None, False),
+        (True, "STARTING", True),
+        (True, "RUNNING", False),
+        (True, "RUNNING", True),
+    ]
+
+    with (
+        patch.object(
+            reset_integration,
+            "_probe_ha_state",
+            new=AsyncMock(side_effect=probe_results),
+        ) as mock_probe,
+        patch.object(reset_integration.asyncio, "sleep", new=AsyncMock()),
+    ):
+        result = await reset_integration._wait_for_restart(session)
+
+    assert result is True
+    assert mock_probe.await_count == len(probe_results)
