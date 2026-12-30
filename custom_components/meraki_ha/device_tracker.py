@@ -67,19 +67,25 @@ class MerakiClientTracker(MerakiDeviceTracker[MerakiMainCoordinator]):
         from homeassistant.helpers.device_registry import DeviceInfo
 
         from .core.utils.naming_utils import standardize_device_name
+        from .helpers.device_info_helpers import resolve_via_device_id
 
-        via_device = (
-            (DOMAIN, str(client_data["recentDeviceSerial"]))
+        via_device_id = (
+            resolve_via_device_id(
+                getattr(coordinator, "hass", None),
+                (DOMAIN, str(client_data["recentDeviceSerial"])),
+            )
             if client_data.get("recentDeviceSerial")
             else None
         )
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._client_mac)},
-            name=standardize_device_name(client_name),
-            manufacturer=client_data.get("manufacturer", "Cisco Meraki"),
-            model="Client",
-            via_device=via_device,
-        )
+        device_info_kwargs: dict[str, Any] = {
+            "identifiers": {(DOMAIN, self._client_mac)},
+            "name": standardize_device_name(client_name),
+            "manufacturer": client_data.get("manufacturer", "Cisco Meraki"),
+            "model": "Client",
+        }
+        if via_device_id is not None:
+            device_info_kwargs["via_device_id"] = via_device_id
+        self._attr_device_info = DeviceInfo(**device_info_kwargs)
 
         self._attr_name = None
         self._attr_unique_id = f"{self._client_mac}_device_tracker"

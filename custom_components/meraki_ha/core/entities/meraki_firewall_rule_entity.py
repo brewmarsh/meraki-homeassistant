@@ -45,18 +45,26 @@ class MerakiFirewallRuleEntity(BaseMerakiEntity):
         if self._network_id is None:
             raise ValueError("Network ID cannot be None for a firewall rule entity")
 
-        self._attr_device_info = DeviceInfo(
-            identifiers={
+        from ...helpers.device_info_helpers import resolve_via_device_id
+
+        via_device_id = resolve_via_device_id(
+            getattr(coordinator, "hass", None),
+            (self._config_entry.domain, f"network_{network_id}"),
+        )
+        device_info_kwargs: dict[str, object] = {
+            "identifiers": {
                 (
                     self._config_entry.domain,
                     f"firewall_rule_{network_id}_{rule_index}",
                 ),
             },
-            name=standardize_device_name(rule.comment),
-            manufacturer="Cisco Meraki",
-            model="L3 Firewall Rule",
-            via_device=(self._config_entry.domain, f"network_{network_id}"),
-        )
+            "name": standardize_device_name(rule.comment),
+            "manufacturer": "Cisco Meraki",
+            "model": "L3 Firewall Rule",
+        }
+        if via_device_id is not None:
+            device_info_kwargs["via_device_id"] = via_device_id
+        self._attr_device_info = DeviceInfo(**device_info_kwargs)  # type: ignore[arg-type]
 
     @property
     def device_info(self) -> DeviceInfo | None:

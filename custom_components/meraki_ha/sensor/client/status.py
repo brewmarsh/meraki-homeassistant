@@ -69,19 +69,26 @@ class MerakiClientStatusSensor(MerakiSensor):
             client_data.get("description") or client_data.get("ip") or self._client_mac
         )
 
-        via_device = (
-            (DOMAIN, str(client_data["recentDeviceSerial"]))
+        from ...helpers.device_info_helpers import resolve_via_device_id
+
+        via_device_id = (
+            resolve_via_device_id(
+                getattr(coordinator, "hass", None),
+                (DOMAIN, str(client_data["recentDeviceSerial"])),
+            )
             if client_data.get("recentDeviceSerial")
             else None
         )
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._client_mac)},
-            name=standardize_device_name(client_name),
-            manufacturer=client_data.get("manufacturer", "Cisco Meraki"),
-            model="Client",
-            serial_number=self._client_mac,
-            via_device=via_device,
-        )
+        device_info_kwargs: dict[str, Any] = {
+            "identifiers": {(DOMAIN, self._client_mac)},
+            "name": standardize_device_name(client_name),
+            "manufacturer": client_data.get("manufacturer", "Cisco Meraki"),
+            "model": "Client",
+            "serial_number": self._client_mac,
+        }
+        if via_device_id is not None:
+            device_info_kwargs["via_device_id"] = via_device_id
+        self._attr_device_info = DeviceInfo(**device_info_kwargs)
 
         self.entity_description = SensorEntityDescription(
             key="client_status",

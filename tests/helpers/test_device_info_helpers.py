@@ -99,10 +99,20 @@ def test_resolve_device_info_device_prefix() -> None:
     assert device_info_4.name == "[Switch] MS220-8P Q234-5678-90AE"
 
 
-def test_resolve_physical_dataclass_sets_via_device() -> None:
-    """Verify MerakiDevice dataclass snake_case network_id populates via_device."""
-    config_entry = MagicMock()
-    config_entry.options = {}
+async def test_resolve_physical_dataclass_sets_via_device_id(hass) -> None:
+    """Verify MerakiDevice dataclass snake_case network_id resolves via_device_id."""
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant.common import MockConfigEntry
+
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    dev_reg = dr.async_get(hass)
+    net_device = dev_reg.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "network_N_999")},
+        name="Site: Branch",
+    )
+
     device = MerakiDevice(
         serial="Q2XX-0001",
         name="Branch MX",
@@ -110,9 +120,49 @@ def test_resolve_physical_dataclass_sets_via_device() -> None:
         network_id="N_999",
         product_type="appliance",
     )
-    info = resolve_device_info(device, config_entry)
+    info = resolve_device_info(device, entry, hass=hass)
     assert info is not None
-    assert info.via_device == (DOMAIN, "network_N_999")
+    assert info.via_device_id == net_device.id
+
+
+async def test_async_register_parent_devices_links_hierarchy(hass) -> None:
+    """Verify pre-registration links physical devices to network device via via_device_id."""
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant.common import MockConfigEntry
+
+    from custom_components.meraki_ha.helpers.device_info_helpers import (
+        async_register_parent_devices,
+    )
+
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    coordinator_data = {
+        "networks": [
+            {"id": "N_100", "name": "HQ", "productTypes": ["appliance", "camera"]},
+        ],
+        "devices": [
+            MerakiDevice(
+                serial="Q2CAM-0001",
+                name="Backyard",
+                model="MV12",
+                network_id="N_100",
+                product_type="camera",
+            )
+        ],
+    }
+
+    async_register_parent_devices(hass, entry, coordinator_data)
+
+    dev_reg = dr.async_get(hass)
+    net_dev = dev_reg.async_get_device_by_identifier(
+        (DOMAIN, "network_N_100"), entry.entry_id
+    )
+    cam_dev = dev_reg.async_get_device_by_identifier(
+        (DOMAIN, "Q2CAM-0001"), entry.entry_id
+    )
+    assert net_dev is not None
+    assert cam_dev is not None
+    assert cam_dev.via_device_id == net_dev.id
 
 
 def test_resolve_organization_device_info_canonical() -> None:
