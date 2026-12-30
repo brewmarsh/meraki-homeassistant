@@ -28,9 +28,10 @@ async def test_network_device_creation(
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
-    device = device_registry.async_get_device(
+    devices = device_registry.async_get_devices(
         identifiers={("meraki_ha", f"network_{MERAKI_TEST_NETWORK_ID}")}
     )
+    device = devices[0] if devices else None
     assert device is not None
     # Refactor: New name format for Virtual Controller
     assert device.name == "Site: Site A"

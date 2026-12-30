@@ -1,6 +1,6 @@
 """Tests for the Meraki Device Status Sensor."""
 
-from collections.abc import Callable
+from homeassistant.helpers.device_registry import DeviceInfo
 from unittest.mock import MagicMock
 
 import pytest
@@ -87,7 +87,7 @@ def test_device_status_sensor(mock_device_coordinator: MagicMock) -> None:
     assert sensor1.extra_state_attributes["tags"] == ["tag1", "tag2"]
 
     # Verify DeviceInfo
-    assert isinstance(sensor1.device_info, dict)
+    assert isinstance(sensor1.device_info, DeviceInfo)
     assert sensor1.device_info.sw_version == "MR 27.1"
 
     sensor2: MerakiDeviceStatusSensor = MerakiDeviceStatusSensor(

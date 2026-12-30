@@ -9,7 +9,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from custom_components.meraki_ha.const.config import CONF_ENABLE_PORT_SENSORS
 from custom_components.meraki_ha.const.integration import DOMAIN
-from custom_components.meraki_ha.const.platform import PLATFORM_BUTTON
 from custom_components.meraki_ha.types import MerakiRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,8 +50,3 @@ async def async_setup_entry(
         async_add_entities(button_entities)
 
     return True
-
-
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, [PLATFORM_BUTTON])

@@ -159,18 +159,18 @@ class UpdateProcessor:
 
         This method orchestrates all data normalization and registry updates.
         """
-        # Ensure registry entries exist
-        networks = data.get("networks", [])
-        if asyncio.iscoroutine(networks):
-            networks = await networks
-        async_ensure_network_devices_exist(self.hass, self.config_entry, networks)
-
-        # Apply filters
+        # Apply ignored-network filters before registering devices in HA
         ignored_ids = self.config_entry.options.get(
             CONF_IGNORED_NETWORKS,
             DEFAULT_IGNORED_NETWORKS,
         )
         filter_ignored_networks(data, ignored_ids)
+
+        # Ensure registry entries exist for non-ignored networks only
+        networks = data.get("networks", [])
+        if asyncio.iscoroutine(networks):
+            networks = await networks
+        async_ensure_network_devices_exist(self.hass, self.config_entry, networks)
 
         # Cleanup previous data (as per original coordinator logic)
         if previous_data:

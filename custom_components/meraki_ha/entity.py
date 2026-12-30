@@ -10,6 +10,7 @@ from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -23,6 +24,7 @@ class MerakiEntity[T: "MerakiBaseCoordinator"](CoordinatorEntity[T]):
     """Base Cisco Meraki entity."""
 
     _attr_has_entity_name = True
+    _was_unavailable: bool = False
 
     @property
     def device_info(self) -> DeviceInfo | None:
@@ -38,12 +40,11 @@ class MerakiEntity[T: "MerakiBaseCoordinator"](CoordinatorEntity[T]):
     def _serial(self) -> str | None:
         """Extract the serial number from various possible attributes."""
         for attr in ("_device", "_device_data"):
-            if hasattr(self, attr):
-                val = getattr(self, attr)
-                if isinstance(val, dict) and "serial" in val:
-                    return val.get("serial")
-                if hasattr(val, "serial"):
-                    return val.serial
+            val = getattr(self, attr, None)
+            if isinstance(val, dict) and "serial" in val:
+                return val.get("serial")
+            if hasattr(val, "serial"):
+                return val.serial
 
         if hasattr(self, "_device_serial"):
             return self._device_serial
@@ -52,88 +53,94 @@ class MerakiEntity[T: "MerakiBaseCoordinator"](CoordinatorEntity[T]):
 
     @property
     def device_data(self) -> Any | None:
-        """Get the updated device data robustly from ANY coordinator structure."""
-        # First, try to use the coordinator's built-in get_device method
-        if hasattr(self.coordinator, "get_device") and self._serial:
-            device = self.coordinator.get_device(self._serial)
-            if device:
-                return device
-
-        # The ultimate fallback: always return our cached device if search fails!
+        """Get the live device data from the coordinator."""
+        serial = self._serial
         fallback_device = getattr(self, "_device", None)
         if fallback_device is None:
             fallback_device = getattr(self, "_device_data", None)
 
-        if not self.coordinator.data or not self._serial:
+        if not serial:
             return fallback_device
 
         data = self.coordinator.data
+        has_live_devices = isinstance(data, dict) and (
+            "devices_by_serial" in data or "devices" in data
+        )
 
-        if isinstance(data, dict) and "devices_by_serial" in data:
-            devices_map = data["devices_by_serial"]
-            if isinstance(devices_map, dict) and self._serial in devices_map:
-                return devices_map.get(self._serial)
+        if hasattr(self.coordinator, "get_device"):
+            device = self.coordinator.get_device(serial)
+            if device is not None:
+                return device
 
-        if isinstance(data, dict) and self._serial in data:
-            return data[self._serial]
+        if isinstance(data, dict):
+            devices_map = data.get("devices_by_serial")
+            if isinstance(devices_map, dict):
+                return devices_map.get(serial)
+
+            devices_list = data.get("devices")
+            if isinstance(devices_list, list):
+                for dev in devices_list:
+                    if getattr(dev, "serial", None) == serial or (
+                        isinstance(dev, dict) and dev.get("serial") == serial
+                    ):
+                        return dev
+                return None
+
+            if serial in data:
+                return data[serial]
 
         if isinstance(data, list):
-            for d in data:
-                if getattr(d, "serial", None) == self._serial or (
-                    isinstance(d, dict) and d.get("serial") == self._serial
+            for dev in data:
+                if getattr(dev, "serial", None) == serial or (
+                    isinstance(dev, dict) and dev.get("serial") == serial
                 ):
-                    return d
+                    return dev
+            return None
 
-        return fallback_device
+        # Only fall back to initial snapshot before coordinator has loaded device lists
+        return None if has_live_devices else fallback_device
 
     @property
     def available(self) -> bool:
-        """Return if entity is available."""
-        if not self.coordinator.data:
-            _LOGGER.warning("[%s] Unavailable: coordinator.data is empty", self.name)
+        """Return True if the coordinator and underlying device are available."""
+        if not super().available or not self.coordinator.data:
             return False
 
         if self._serial:
             device = self.device_data
             if device is None:
-                _LOGGER.warning(
-                    "[%s] Unavailable: device_data is None for serial %s",
-                    self.name,
-                    self._serial,
-                )
                 return False
 
-            # Defensively check status
-            if isinstance(device, dict):
-                status = device.get("status")
-            else:
-                status = getattr(device, "status", None)
-
-            # FIX: If the coordinator data doesn't include a status field at all,
-            # we assume it's available since the data fetch itself succeeded.
+            status = (
+                device.get("status")
+                if isinstance(device, dict)
+                else getattr(device, "status", None)
+            )
             if status is None:
                 return True
-
-            # If status is present, ensure it's not explicitly offline
-            is_online = str(status).lower() in ("online", "alerting", "dormant")
-            if not is_online:
-                _LOGGER.warning(
-                    "[%s] Unavailable: status '%s' is explicitly offline",
-                    self.name,
-                    status,
-                )
-            return is_online
+            return str(status).lower() in ("online", "alerting", "dormant")
 
         return True
 
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Handle coordinator updates and log availability transitions once."""
+        currently_available = self.available
+        if not currently_available and not self._was_unavailable:
+            self._was_unavailable = True
+            _LOGGER.warning("Entity %s is unavailable", self.entity_id or self.name)
+        elif currently_available and self._was_unavailable:
+            self._was_unavailable = False
+            _LOGGER.info("Entity %s is back online", self.entity_id or self.name)
+        super()._handle_coordinator_update()
+
     @property
     def unique_id(self) -> str | None:
-        """Return a dynamic unique ID to prevent platform collisions."""
+        """Return a stable unique ID for the entity."""
         if hasattr(self, "_attr_unique_id") and self._attr_unique_id is not None:
             return self._attr_unique_id
 
         serial = self._serial
-
         if (
             not serial
             and hasattr(self, "_network_id")
