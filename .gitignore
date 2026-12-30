@@ -61,3 +61,12 @@ custom_components/meraki_ha/www/*.js
 
 # BAML generated client
 baml_client/
+
+# Test dumps & ad-hoc patches
+all_tests_output.txt
+coverage_report*.txt
+test_output.txt
+inbound_count.txt
+switch_count.txt
+*.patch
+tests/testing_config/

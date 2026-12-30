@@ -142,6 +142,6 @@ async def async_gather_with_timeout(
         )
         return process_batch_results(tasks, results, label)
 
-    except asyncio.TimeoutError:
+    except TimeoutError:
         handle_batch_exceptions(tasks, label)
         raise

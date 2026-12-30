@@ -16,6 +16,7 @@ from custom_components.meraki_ha.const.integration import DOMAIN
 
 from .core.models.device import MerakiDevice
 from .entity import MerakiEntity
+from .types import MerakiRuntimeData
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -36,9 +37,16 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Cisco Meraki camera entities from a config entry."""
-    entry_data = hass.data[DOMAIN][config_entry.entry_id]
-    coordinator: MerakiCameraCoordinator = entry_data["camera_coordinator"]
-    camera_service: CameraService = entry_data["camera_service"]
+    runtime_data = getattr(config_entry, "runtime_data", None)
+    if isinstance(runtime_data, MerakiRuntimeData):
+        coordinator: MerakiCameraCoordinator = runtime_data.coordinator
+        camera_service: CameraService = runtime_data.camera_service
+    else:
+        entry_data = hass.data[DOMAIN][config_entry.entry_id]
+        coordinator = (
+            entry_data.get("camera_coordinator") or entry_data["main_coordinator"]
+        )
+        camera_service = entry_data["camera_service"]
 
     devices: list[MerakiDevice] = list(coordinator.devices_by_serial.values())
     camera_entities: list[MerakiRTSPStreamCamera] = []
@@ -109,7 +117,7 @@ class MerakiRTSPStreamCamera(MerakiEntity, Camera):
             self.__class__.__name__,
             getattr(self, "_attr_has_entity_name", "Not Set"),
             getattr(self, "_attr_name", "None"),
-            self.device_info.get("identifiers")
+            self.device_info.identifiers
             if self.device_info
             else "NO DEVICE INFO",
         )

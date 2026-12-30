@@ -25,7 +25,7 @@ class MerakiCameraSettingSwitchBase(
         self,
         coordinator: MerakiSwitchCoordinator,
         meraki_client: MerakiApiClientProtocol,
-        device_data: "MerakiDevice",
+        device_data: MerakiDevice,
         key: str,
         api_field: str,
     ) -> None:

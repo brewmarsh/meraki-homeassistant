@@ -239,13 +239,23 @@ class IPSKManager:
                     )
                     return False
         else:
-            _LOGGER.warning(
-                "Cannot delete IPSK %s from Meraki: Client unavailable for entry %s",
-                identity_psk_id,
-                key_to_remove["config_entry_id"],
+            entry_exists = self.hass.config_entries.async_get_entry(
+                key_to_remove["config_entry_id"]
             )
-            # If entry is gone, we can't delete it anyway, so remove from tracking
-            # to avoid cluttering storage.
+            if entry_exists is not None:
+                _LOGGER.warning(
+                    "Cannot delete IPSK %s from Meraki: Client temporarily "
+                    "unavailable for entry %s; keeping for retry",
+                    identity_psk_id,
+                    key_to_remove["config_entry_id"],
+                )
+                return False
+            _LOGGER.warning(
+                "Config entry %s no longer exists; removing orphaned IPSK %s "
+                "from local tracking",
+                key_to_remove["config_entry_id"],
+                identity_psk_id,
+            )
 
         self.active_keys.remove(key_to_remove)
         if save_after:

@@ -185,9 +185,13 @@ async def test_handle_webhook_fires_event(
     await async_handle_webhook(mock_hass_with_webhook_data, webhook_id, request)
     await mock_hass_with_webhook_data.async_block_till_done()
 
-    # Assert
+    # Assert: event is fired with secret stripped
     assert len(events) == 1
-    assert events[0].data == data
+    assert "sharedSecret" not in events[0].data
+    assert events[0].data == {
+        "alertType": "Any alert",
+        "deviceSerial": "Q234-ABCD-5678",
+    }
 
 
 @pytest.mark.asyncio

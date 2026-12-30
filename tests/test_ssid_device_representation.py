@@ -77,18 +77,20 @@ def test_ssid_device_unification(
 
     switch_device_info = switch.device_info
     assert switch_device_info is not None
-    switch_identifiers = switch_device_info["identifiers"]
+    switch_identifiers = switch_device_info.identifiers
 
     # Refactor: Name is no longer present in SSID entity device_info
-    assert "name" not in switch_device_info
+    from homeassistant.helpers.typing import UndefinedType
+
+    assert isinstance(switch_device_info.name, UndefinedType) or switch_device_info.name is None
 
     text_device_info = text.device_info
     assert text_device_info is not None
-    text_identifiers = text_device_info["identifiers"]
+    text_identifiers = text_device_info.identifiers
 
     rf_select_device_info = rf_select.device_info
     assert rf_select_device_info is not None
-    rf_select_identifiers = rf_select_device_info["identifiers"]
+    rf_select_identifiers = rf_select_device_info.identifiers
 
     # Assert that all entities share the exact same device identifier (Network Device)
     assert switch_identifiers == {expected_device_identifier}

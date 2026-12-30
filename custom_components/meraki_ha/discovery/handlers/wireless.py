@@ -95,8 +95,10 @@ class WirelessHandler(BaseHandler):
 
     async def _discover_ssid_entities(self) -> AsyncIterator[Entity]:
         """Discover entities for wireless SSIDs."""
+        from ...meraki_select.meraki_group_policy_select import (
+            MerakiGroupPolicySelect,
+        )
         from ...meraki_select.rf_profile import MerakiRFProfileSelect
-        from ...select.meraki_group_policy_select import MerakiGroupPolicySelect
         from ...switch.meraki_ssid_device_switch import (
             MerakiSSIDBroadcastSwitch,
             MerakiSSIDEnabledSwitch,

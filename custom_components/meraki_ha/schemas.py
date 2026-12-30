@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -98,13 +99,13 @@ def get_network_selection_schema(networks: list[dict[str, Any]]) -> vol.Schema:
     )
 
 
-def get_options_schema_general(options: dict[str, Any]) -> vol.Schema:
+def get_options_schema_general(options: Mapping[str, Any]) -> vol.Schema:
     """Return the general options schema with defaults."""
     return vol.Schema(
         {
             vol.Required(
                 CONF_SCAN_INTERVAL,
-                default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+                default=str(options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[
@@ -136,7 +137,7 @@ def get_options_schema_general(options: dict[str, Any]) -> vol.Schema:
     )
 
 
-def get_options_schema_sensors(options: dict[str, Any]) -> vol.Schema:
+def get_options_schema_sensors(options: Mapping[str, Any]) -> vol.Schema:
     """Return the sensors options schema with defaults."""
     return vol.Schema(
         {
@@ -193,7 +194,7 @@ def get_options_schema_sensors(options: dict[str, Any]) -> vol.Schema:
     )
 
 
-def get_options_schema_cameras(options: dict[str, Any]) -> vol.Schema:
+def get_options_schema_cameras(options: Mapping[str, Any]) -> vol.Schema:
     """Return the cameras options schema with defaults."""
     return vol.Schema(
         {
@@ -213,7 +214,7 @@ def get_options_schema_cameras(options: dict[str, Any]) -> vol.Schema:
     )
 
 
-def get_options_schema_advanced(options: dict[str, Any]) -> vol.Schema:
+def get_options_schema_advanced(options: Mapping[str, Any]) -> vol.Schema:
     """Return the advanced options schema with defaults."""
     return vol.Schema(
         {

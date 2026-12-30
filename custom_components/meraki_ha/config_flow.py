@@ -6,8 +6,8 @@ import logging
 from typing import Any
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
 
 from .const.config import (
     CONF_ENABLED_NETWORKS,
@@ -15,7 +15,7 @@ from .const.config import (
     CONF_MERAKI_ORG_ID,
 )
 from .const.integration import DOMAIN
-from .reauth_flow import async_step_reauth
+from .reauth_flow import async_step_reauth, async_step_reauth_confirm
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,6 +24,7 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Meraki."""
 
     async_step_reauth = async_step_reauth
+    async_step_reauth_confirm = async_step_reauth_confirm
 
     VERSION = 3
 
@@ -35,7 +36,7 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         from .core.api import create_api_client
         from .core.errors import (
@@ -47,12 +48,9 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             self._api_key = user_input[CONF_MERAKI_API_KEY]
+            client = None
             try:
-                # Validation logic using the updated Client name
-                client = create_api_client(
-                    self.hass,
-                    self._api_key,
-                )
+                client = create_api_client(self.hass, self._api_key)
                 await client.async_setup()
                 self._orgs = await client.get_organizations()
                 if not self._orgs:
@@ -66,6 +64,9 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except Exception:  # pylint: disable=broad-except
                 _LOGGER.exception("Unexpected exception during config flow")
                 errors["base"] = "cannot_connect"
+            finally:
+                if client is not None and hasattr(client, "async_close"):
+                    await client.async_close()
 
         return self.async_show_form(
             step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
@@ -73,12 +74,14 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_org(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle organization selection."""
         from .schemas import get_org_selection_schema
 
         if user_input is not None:
             self._org_id = user_input[CONF_MERAKI_ORG_ID]
+            await self.async_set_unique_id(self._org_id)
+            self._abort_if_unique_id_configured()
             return await self.async_step_networks()
 
         return self.async_show_form(
@@ -88,7 +91,7 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_networks(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle network selection."""
         from .core.api import create_api_client
         from .core.errors import (
@@ -104,11 +107,15 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_MERAKI_ORG_ID: self._org_id,
                 CONF_ENABLED_NETWORKS: user_input[CONF_ENABLED_NETWORKS],
             }
-            return self.async_create_entry(title="Cisco Meraki", data=config_data)
+            return self.async_create_entry(
+                title="Cisco Meraki",
+                data=config_data,
+                options={CONF_ENABLED_NETWORKS: user_input[CONF_ENABLED_NETWORKS]},
+            )
 
+        client = None
         try:
-            # Fetch networks for the selected organization
-            client = create_api_client(self.hass, self._api_key, self._org_id)
+            client = create_api_client(self.hass, self._api_key or "", self._org_id)
             await client.async_setup()
             networks = await client.organization.get_organization_networks()
 
@@ -132,6 +139,9 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except Exception:  # pylint: disable=broad-except
             _LOGGER.exception("Unexpected exception during network selection")
             errors["base"] = "cannot_connect"
+        finally:
+            if client is not None and hasattr(client, "async_close"):
+                await client.async_close()
 
         return self.async_show_form(
             step_id="networks",
@@ -145,18 +155,15 @@ class MerakiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         config_entry: config_entries.ConfigEntry,
     ) -> MerakiOptionsFlowHandler:
         """Get the options flow for this handler."""
-        return MerakiOptionsFlowHandler(config_entry)
+        return MerakiOptionsFlowHandler()
 
 
 class MerakiOptionsFlowHandler(config_entries.OptionsFlow):
     """Handle Meraki options."""
 
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        """Initialize options flow."""
-
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manage the options."""
         return self.async_show_menu(
             step_id="init",
@@ -165,7 +172,7 @@ class MerakiOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def async_step_general(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle general settings."""
         if user_input is not None:
             return self.async_create_entry(
@@ -181,7 +188,7 @@ class MerakiOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def async_step_sensors(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle sensor settings."""
         if user_input is not None:
             return self.async_create_entry(
@@ -197,7 +204,7 @@ class MerakiOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def async_step_cameras(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle camera settings."""
         if user_input is not None:
             return self.async_create_entry(
@@ -213,7 +220,7 @@ class MerakiOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def async_step_advanced(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle advanced settings."""
         if user_input is not None:
             return self.async_create_entry(

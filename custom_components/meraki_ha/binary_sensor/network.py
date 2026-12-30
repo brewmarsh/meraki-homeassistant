@@ -15,6 +15,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from custom_components.meraki_ha.const.integration import DOMAIN
+from custom_components.meraki_ha.types import MerakiRuntimeData
 
 from ..coordinators import MerakiMainCoordinator
 from ..core.models.network import MerakiNetwork
@@ -30,10 +31,14 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Meraki network status binary sensor entities."""
-    coordinator: MerakiMainCoordinator = hass.data[DOMAIN][config_entry.entry_id][
-        "main_coordinator"
-    ]
+    runtime_data = getattr(config_entry, "runtime_data", None)
+    if isinstance(runtime_data, MerakiRuntimeData):
+        coordinator: MerakiMainCoordinator = runtime_data.coordinator
+    else:
+        coordinator = hass.data[DOMAIN][config_entry.entry_id]["main_coordinator"]
 
+    if not coordinator.data:
+        return
     networks = coordinator.data.get("networks")
     if asyncio.iscoroutine(networks):
         networks = await networks

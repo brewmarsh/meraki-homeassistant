@@ -106,8 +106,14 @@ def _extract_appliance_traffic(
     if isinstance(data, dict):
         return data
 
-    if previous_data and key in previous_data:
-        return previous_data[key]
+    if previous_data:
+        if (
+            "appliance_traffic" in previous_data
+            and network_id in previous_data["appliance_traffic"]
+        ):
+            return previous_data["appliance_traffic"][network_id]
+        if key in previous_data:
+            return previous_data[key]
 
     return None
 
@@ -213,8 +219,14 @@ def _extract_rf_profiles(
     if isinstance(data, list):
         return data
 
-    if previous_data and key in previous_data:
-        return previous_data[key]
+    if previous_data:
+        if (
+            "rf_profiles" in previous_data
+            and network_id in previous_data["rf_profiles"]
+        ):
+            return previous_data["rf_profiles"][network_id]
+        if key in previous_data:
+            return previous_data[key]
 
     return None
 
@@ -231,7 +243,13 @@ def _extract_content_filtering(
     if isinstance(data, dict):
         return data
 
-    if previous_data and key in previous_data:
-        return previous_data[key]
+    if previous_data:
+        if (
+            "content_filtering" in previous_data
+            and network_id in previous_data["content_filtering"]
+        ):
+            return previous_data["content_filtering"][network_id]
+        if key in previous_data:
+            return previous_data[key]
 
     return None

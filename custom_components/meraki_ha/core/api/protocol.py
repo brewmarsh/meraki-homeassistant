@@ -547,3 +547,11 @@ class MerakiApiClientProtocol(Protocol):
     async def async_setup(self) -> None:
         """Perform asynchronous setup of the API client."""
         ...
+
+    async def async_close(self) -> None:
+        """Close the API client and release underlying resources."""
+        ...
+
+    async def get_organizations(self) -> list[dict[str, Any]]:
+        """Fetch organizations accessible to the API key."""
+        ...

@@ -47,7 +47,7 @@ class MerakiDeviceStatusSensor(MerakiSensor):
     def __init__(
         self,
         coordinator: MerakiMainCoordinator,
-        device_data: "MerakiDevice",  # Initial device_data snapshot
+        device_data: MerakiDevice,  # Initial device_data snapshot
         config_entry: ConfigEntry,
     ) -> None:
         """

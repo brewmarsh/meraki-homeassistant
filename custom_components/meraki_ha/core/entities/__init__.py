@@ -58,7 +58,7 @@ class BaseMerakiEntity(CoordinatorEntity, Entity, ABC):
             self.__class__.__name__,
             getattr(self, "_attr_has_entity_name", "Not Set"),
             getattr(self, "_attr_name", "None"),
-            self.device_info.get("identifiers")
+            self.device_info.identifiers
             if self.device_info
             else "NO DEVICE INFO",
         )

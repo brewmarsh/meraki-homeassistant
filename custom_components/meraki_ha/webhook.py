@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import logging
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from aiohttp import web
+from aiohttp import ContentTypeError, web
 from homeassistant.components import webhook
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.network import NoURLAvailableError, get_url
@@ -53,15 +54,22 @@ def _get_base_webhook_url(
 
 
 def _is_local_hostname(hostname: str | None) -> bool:
-    """Check if the given hostname is a local network address."""
+    """Check if the given hostname is a local or non-public network address."""
     if not hostname:
         return False
+    lowered = hostname.lower()
+    if lowered == "localhost" or lowered.endswith(".local"):
+        return True
+    try:
+        addr = ipaddress.ip_address(lowered)
+    except ValueError:
+        return False
     return (
-        hostname.startswith("192.168.")
-        or hostname.startswith("10.")
-        or hostname.startswith("172.")
-        or hostname == "localhost"
-        or hostname.endswith(".local")
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_reserved
+        or addr.is_unspecified
     )
 
 
@@ -156,7 +164,14 @@ async def async_register_webhook(
 
     """
     try:
-        webhook.async_register(hass, DOMAIN, "Meraki", webhook_id, async_handle_webhook)
+        webhook.async_register(
+            hass,
+            DOMAIN,
+            "Meraki",
+            webhook_id,
+            async_handle_webhook,
+            allowed_methods=["GET", "POST"],
+        )
         webhook_url, resolved_id = _resolve_registration_params(
             hass, webhook_id, entry, config_entry_id
         )
@@ -172,19 +187,11 @@ async def async_unregister_webhook(
     hass: HomeAssistant,
     webhook_id: str,
     api_client: MerakiApiClientProtocol,
+    config_entry_id: str | None = None,
 ) -> None:
-    """
-    Unregister a webhook with the Meraki API.
-
-    Args:
-    ----
-        hass: The Home Assistant instance.
-        webhook_id: The httpServerId from Meraki.
-        api_client: The Meraki API client.
-
-    """
+    """Unregister a webhook locally and from the Meraki API."""
     webhook.async_unregister(hass, webhook_id)
-    await api_client.unregister_webhook(webhook_id)
+    await api_client.unregister_webhook(config_entry_id or webhook_id)
 
 
 def _handle_ap_went_down_alert(data: dict, coordinator: Any) -> None:
@@ -302,6 +309,15 @@ def _handle_client_connectivity_changed_alert(data: dict, coordinator: Any) -> N
             break
 
 
+_SENSITIVE_WEBHOOK_KEYS = frozenset({"sharedSecret", "secret"})
+_MAX_SCANNING_OBSERVATIONS = 500
+
+
+def _sanitize_webhook_payload(data: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of webhook payload with authentication secrets removed."""
+    return {k: v for k, v in data.items() if k not in _SENSITIVE_WEBHOOK_KEYS}
+
+
 async def _parse_webhook_request(
     webhook_id: str,
     request: web.Request,
@@ -309,11 +325,16 @@ async def _parse_webhook_request(
     """Parse the JSON payload from a webhook request."""
     try:
         data = await request.json()
-        _LOGGER.debug("Webhook %s received: %s", webhook_id, data)
-        return data
-    except ValueError:
+    except (ValueError, UnicodeDecodeError, ContentTypeError):
         _LOGGER.warning("Received invalid JSON in webhook %s", webhook_id)
         return None
+    if not isinstance(data, dict):
+        _LOGGER.warning("Received non-object JSON payload in webhook %s", webhook_id)
+        return None
+    _LOGGER.debug(
+        "Webhook %s received: %s", webhook_id, _sanitize_webhook_payload(data)
+    )
+    return data
 
 
 def _validate_webhook_payload(
@@ -348,9 +369,11 @@ def _handle_devices_seen(data: dict[str, Any], coordinator: Any) -> None:
     """Handle Scanning API 'DevicesSeen' events."""
     from .core.utils.mac import is_locally_administered_mac
 
-    event_data = data.get("data", {})
-    observations = event_data.get("observations", [])
-    if not observations or not coordinator.data:
+    event_data = data.get("data")
+    if not isinstance(event_data, dict):
+        return
+    observations = event_data.get("observations")
+    if not isinstance(observations, list) or not observations or not coordinator.data:
         return
 
     clients = coordinator.data.get("clients", [])
@@ -358,7 +381,9 @@ def _handle_devices_seen(data: dict[str, Any], coordinator: Any) -> None:
         return
 
     updated = False
-    for observation in observations:
+    for observation in observations[:_MAX_SCANNING_OBSERVATIONS]:
+        if not isinstance(observation, dict):
+            continue
         client_mac = observation.get("clientMac")
         if not client_mac:
             continue
@@ -452,13 +477,15 @@ async def async_handle_webhook(
     if not entry_data:
         return web.Response(status=401)
 
-    # Fire event for automation triggers
-    hass.bus.async_fire(EVENT_MERAKI_WEBHOOK_ALERT, data)
+    sanitized_data = _sanitize_webhook_payload(data)
+
+    # Fire event for automation triggers without leaking webhook secrets
+    hass.bus.async_fire(EVENT_MERAKI_WEBHOOK_ALERT, sanitized_data)
 
     coordinator = entry_data.get("coordinator")
     if not coordinator:
         _LOGGER.warning("Coordinator not found for webhook: %s", webhook_id)
         return web.Response(status=200)
 
-    _dispatch_webhook_alert(data, coordinator)
+    _dispatch_webhook_alert(sanitized_data, coordinator)
     return web.Response(status=200)

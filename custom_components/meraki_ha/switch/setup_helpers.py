@@ -26,7 +26,7 @@ def async_setup_switches(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
     coordinator: MerakiSwitchCoordinator,
-    meraki_client: "MerakiApiClientProtocol",
+    meraki_client: MerakiApiClientProtocol,
     async_add_entities: AddEntitiesCallback,
     added_entities: set[str] | None = None,
 ) -> None:

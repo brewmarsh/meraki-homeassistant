@@ -3,10 +3,9 @@
     "step": {
       "user": {
         "title": "Cisco Meraki credentials",
-        "description": "Enter your Cisco Meraki API key and organization ID.",
+        "description": "Enter your Cisco Meraki Dashboard API key.",
         "data": {
-          "api_key": "Cisco Meraki API key",
-          "organization_id": "Cisco Meraki organization ID"
+          "api_key": "Cisco Meraki API key"
         }
       },
       "reauth": {
@@ -58,13 +57,37 @@
           "enable_vpn_management": "Exposes switches to toggle site-to-site VPN settings.",
           "enable_camera_sense": "Enable Cisco Meraki MV Sense analytics entities."
         }
+      },
+      "org": {
+        "title": "Select organization",
+        "description": "Choose the Cisco Meraki organization to monitor.",
+        "data": {
+          "organization_id": "Cisco Meraki organization"
+        }
+      },
+      "networks": {
+        "title": "Select networks",
+        "description": "Choose which Meraki networks to include in Home Assistant.",
+        "data": {
+          "enabled_networks": "Enabled networks"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Cisco Meraki",
+        "description": "The API key for organization {org_id} is no longer valid. Please enter a new Cisco Meraki API key.",
+        "data": {
+          "api_key": "Cisco Meraki API key",
+          "organization_id": "Cisco Meraki organization ID"
+        }
       }
     },
     "error": {
       "invalid_auth": "Invalid API key",
       "invalid_org_id": "The organization ID is incorrect or not accessible with the provided API key",
       "cannot_connect": "Cannot connect to Cisco Meraki API",
-      "unknown": "An unknown error occurred"
+      "unknown": "An unknown error occurred",
+      "no_orgs": "No Cisco Meraki organizations were found for this API key",
+      "no_networks": "No networks were found for the selected organization"
     },
     "abort": {
       "reauth_successful": "Re-authentication successful",

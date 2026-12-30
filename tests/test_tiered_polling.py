@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.meraki_ha.const.config import (
     CONF_MERAKI_API_KEY,
@@ -61,28 +61,28 @@ def coordinator(hass):
 async def test_tiered_polling_logic(coordinator):
     """Test that tiered polling switches between fast and slow polls correctly."""
     # 1. Initial poll should be a slow poll (full refresh)
-    with patch("time.time", return_value=1000.0):
+    with patch("time.monotonic", return_value=1000.0):
         await coordinator._async_update_data()
         coordinator.data_fetch_manager.get_sensor_data.assert_called_once()
         coordinator.data_fetch_manager.get_device_data.assert_not_called()
         coordinator.data_fetch_manager.get_sensor_data.reset_mock()
 
     # 2. Next poll (after 30s) should be a fast poll
-    with patch("time.time", return_value=1030.0):
+    with patch("time.monotonic", return_value=1030.0):
         await coordinator._async_update_data()
         coordinator.data_fetch_manager.get_sensor_data.assert_not_called()
         coordinator.data_fetch_manager.get_device_data.assert_called_once()
         coordinator.data_fetch_manager.get_device_data.reset_mock()
 
     # 3. Poll after 9 minutes (total 9m 30s) should still be a fast poll
-    with patch("time.time", return_value=1570.0):
+    with patch("time.monotonic", return_value=1570.0):
         await coordinator._async_update_data()
         coordinator.data_fetch_manager.get_sensor_data.assert_not_called()
         coordinator.data_fetch_manager.get_device_data.assert_called_once()
         coordinator.data_fetch_manager.get_device_data.reset_mock()
 
     # 4. Poll after 10 minutes (total 10m 30s) should be a slow poll
-    with patch("time.time", return_value=1631.0):
+    with patch("time.monotonic", return_value=1631.0):
         await coordinator._async_update_data()
         coordinator.data_fetch_manager.get_sensor_data.assert_called_once()
         coordinator.data_fetch_manager.get_device_data.assert_not_called()

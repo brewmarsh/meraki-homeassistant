@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import sys
 from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -19,22 +18,6 @@ from tests.const import (
     MOCK_NETWORK_INIT,
 )
 
-if sys.platform == "win32":
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
-
-def pytest_configure(config):
-    """Enable socket globally to avoid SocketBlockedError on Windows."""
-    import pytest_socket
-
-    pytest_socket.enable_socket()
-
-
-@pytest.fixture(autouse=True)
-def socket_enabled():
-    """Enable socket for all tests."""
-    return True
-
 
 @pytest.fixture(autouse=True)
 def cleanup_ipsk_manager(hass: HomeAssistant) -> Generator[None, None, None]:
@@ -45,18 +28,25 @@ def cleanup_ipsk_manager(hass: HomeAssistant) -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def mock_aiortc():
-    """Mock aiortc module to avoid installation issues."""
-    if "aiortc" not in sys.modules:
-        sys.modules["aiortc"] = MagicMock()
-    if "aiortc.contrib" not in sys.modules:
-        sys.modules["aiortc.contrib"] = MagicMock()
-    if "aiortc.contrib.media" not in sys.modules:
-        sys.modules["aiortc.contrib.media"] = MagicMock()
+def mock_aiortc() -> Generator[None, None, None]:
+    """Mock aiortc modules cleanly with teardown restoration."""
+    targets = ("aiortc", "aiortc.contrib", "aiortc.contrib.media")
+    saved = {name: sys.modules.get(name) for name in targets}
+    for name in targets:
+        if name not in sys.modules:
+            sys.modules[name] = MagicMock()
+    try:
+        yield
+    finally:
+        for name, original in saved.items():
+            if original is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = original
 
 
 @pytest.fixture
-def mock_http(hass):
+def mock_http(hass: HomeAssistant) -> None:
     """Mock the http component."""
     hass.http = MagicMock()
     hass.http.register_view = MagicMock()
@@ -65,7 +55,7 @@ def mock_http(hass):
 
 
 @pytest.fixture
-def mock_frontend(hass):
+def mock_frontend(hass: HomeAssistant) -> None:
     """Mock the frontend component."""
     hass.data["frontend_extra_module_url"] = set()
 
@@ -74,13 +64,7 @@ def mock_frontend(hass):
 def auto_enable_custom_integrations(
     enable_custom_integrations: None,
 ) -> Generator[None, None, None]:
-    """
-    Enable custom integrations defined in the test dir.
-
-    Args:
-        enable_custom_integrations: The fixture to enable custom integrations.
-
-    """
+    """Enable custom integrations defined in the test dir."""
     yield
 
 
@@ -99,9 +83,9 @@ def mock_coordinator() -> MagicMock:
     coordinator.data = MOCK_ALL_DATA
     coordinator.async_request_refresh = AsyncMock()
     coordinator.async_write_ha_state = MagicMock()
+    coordinator.is_pending = MagicMock(return_value=False)
     coordinator.is_update_pending = MagicMock(return_value=False)
     coordinator.register_pending_update = MagicMock()
-    coordinator.async_request_refresh = AsyncMock()
     return coordinator
 
 
@@ -115,78 +99,84 @@ def mock_config_entry() -> MagicMock:
 
 @pytest.fixture
 def mock_meraki_client():
-    """Fixture for a mocked Meraki API client."""
+    """Fixture for a mocked Meraki AsyncDashboardAPI client."""
     with patch(
-        "custom_components.meraki_ha.core.api.client.meraki.DashboardAPI"
+        "custom_components.meraki_ha.core.api.client.meraki.aio.AsyncDashboardAPI"
     ) as mock_api:
         mock_dashboard = mock_api.return_value
+        mock_dashboard.__aenter__ = AsyncMock(return_value=mock_dashboard)
+        mock_dashboard.__aexit__ = AsyncMock(return_value=None)
 
         # Organizations
         mock_dashboard.organizations = MagicMock()
-        mock_dashboard.organizations.getOrganizations.return_value = [
-            {"id": "12345", "name": "Test Organization"}
-        ]
-        mock_dashboard.organizations.getOrganization.return_value = {
-            "id": "12345",
-            "name": "Test Organization",
-        }
-        mock_dashboard.organizations.getOrganizationNetworks.return_value = [
-            MOCK_NETWORK_INIT
-        ]
-        mock_dashboard.organizations.getOrganizationDevices.return_value = [
-            MOCK_DEVICE_INIT,
-            MOCK_MX_DEVICE_INIT,
-            MOCK_GX_DEVICE_INIT,
-        ]
-        mock_dashboard.organizations.getOrganizationDevicesStatuses.return_value = []
-        (
-            mock_dashboard.organizations.getOrganizationDevicesAvailabilities.return_value
-        ) = []
+        mock_dashboard.organizations.getOrganizations = AsyncMock(
+            return_value=[{"id": "12345", "name": "Test Organization"}]
+        )
+        mock_dashboard.organizations.getOrganization = AsyncMock(
+            return_value={"id": "12345", "name": "Test Organization"}
+        )
+        mock_dashboard.organizations.getOrganizationNetworks = AsyncMock(
+            return_value=[MOCK_NETWORK_INIT]
+        )
+        mock_dashboard.organizations.getOrganizationDevices = AsyncMock(
+            return_value=[MOCK_DEVICE_INIT, MOCK_MX_DEVICE_INIT, MOCK_GX_DEVICE_INIT]
+        )
+        mock_dashboard.organizations.getOrganizationDevicesStatuses = AsyncMock(
+            return_value=[]
+        )
+        mock_dashboard.organizations.getOrganizationDevicesAvailabilities = AsyncMock(
+            return_value=[]
+        )
 
         # Networks
         mock_dashboard.networks = MagicMock()
-        # Some endpoints might still use this path depending on lib version
-        mock_dashboard.networks.getOrganizationNetworks.return_value = [
-            MOCK_NETWORK_INIT
-        ]
+        mock_dashboard.networks.getOrganizationNetworks = AsyncMock(
+            return_value=[MOCK_NETWORK_INIT]
+        )
 
         # Devices
         mock_dashboard.devices = MagicMock()
-        mock_dashboard.devices.getOrganizationDevices.return_value = [
-            MOCK_DEVICE_INIT,
-            MOCK_MX_DEVICE_INIT,
-            MOCK_GX_DEVICE_INIT,
-        ]
+        mock_dashboard.devices.getOrganizationDevices = AsyncMock(
+            return_value=[MOCK_DEVICE_INIT, MOCK_MX_DEVICE_INIT, MOCK_GX_DEVICE_INIT]
+        )
 
         # Appliance
         appliance = mock_dashboard.appliance = MagicMock()
-        appliance.getOrganizationApplianceUplinkStatuses.return_value = []
-        appliance.getNetworkApplianceVlans.return_value = []
-        appliance.getNetworkApplianceFirewallL3FirewallRules.return_value = {}
-        appliance.getNetworkApplianceTrafficShaping.return_value = {}
-        appliance.getNetworkApplianceVpnSiteToSiteVpn.return_value = {}
-        appliance.getNetworkApplianceContentFiltering.return_value = {}
-        appliance.getNetworkApplianceSettings.return_value = {}
-        appliance.getNetworkApplianceL7FirewallRules.return_value = {}
-        appliance.getNetworkAppliancePorts.return_value = []
+        appliance.getOrganizationApplianceUplinkStatuses = AsyncMock(return_value=[])
+        appliance.getNetworkApplianceVlans = AsyncMock(return_value=[])
+        appliance.getNetworkApplianceFirewallL3FirewallRules = AsyncMock(
+            return_value={}
+        )
+        appliance.getNetworkApplianceTrafficShaping = AsyncMock(return_value={})
+        appliance.getNetworkApplianceVpnSiteToSiteVpn = AsyncMock(return_value={})
+        appliance.getNetworkApplianceContentFiltering = AsyncMock(return_value={})
+        appliance.getNetworkApplianceSettings = AsyncMock(return_value={})
+        appliance.getNetworkApplianceL7FirewallRules = AsyncMock(return_value={})
+        appliance.getNetworkAppliancePorts = AsyncMock(return_value=[])
 
         # Sensor
         mock_dashboard.sensor = MagicMock()
-        mock_dashboard.sensor.getOrganizationSensorReadingsLatest.return_value = []
+        mock_dashboard.sensor.getOrganizationSensorReadingsLatest = AsyncMock(
+            return_value=[]
+        )
 
         # Wireless
         mock_dashboard.wireless = MagicMock()
-        mock_dashboard.wireless.getNetworkWirelessSsids.return_value = []
-        mock_dashboard.wireless.getNetworkWirelessRfProfiles.return_value = []
+        mock_dashboard.wireless.getNetworkWirelessSsids = AsyncMock(return_value=[])
+        mock_dashboard.wireless.getNetworkWirelessRfProfiles = AsyncMock(
+            return_value=[]
+        )
 
         # Camera
         mock_dashboard.camera = MagicMock()
-        mock_dashboard.camera.getDeviceCameraVideoSettings.return_value = {}
-        mock_dashboard.camera.getDeviceCameraSense.return_value = {}
-        mock_dashboard.camera.getDeviceCameraAnalyticsRecent.return_value = []
+        mock_dashboard.camera.getDeviceCameraVideoSettings = AsyncMock(return_value={})
+        mock_dashboard.camera.getDeviceCameraSense = AsyncMock(return_value={})
+        mock_dashboard.camera.getDeviceCameraAnalyticsRecent = AsyncMock(
+            return_value=[]
+        )
 
         # Switch
         mock_dashboard.switch = MagicMock()
-        mock_dashboard.switch.getDeviceSwitchPortsStatuses.return_value = []
+        mock_dashboard.switch.getDeviceSwitchPortsStatuses = AsyncMock(return_value=[])
 
         yield mock_api

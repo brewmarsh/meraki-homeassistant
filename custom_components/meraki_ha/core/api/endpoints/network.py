@@ -161,15 +161,9 @@ class NetworkEndpoints:
                 name_match = webhook.get("name") == webhook_name
                 url_match = webhook.get("url") == webhook_url
 
-                # Perfect match found - we'll reuse this one
                 if name_match and url_match:
                     exact_match = webhook
-                # Proactive garbage collection: anything that looks like us
-                # but isn't a perfect match
-                elif (
-                    "Home Assistant Webhook" in webhook.get("name", "")
-                    or webhook.get("url") == webhook_url
-                ):
+                elif name_match or url_match:
                     to_delete.append(webhook)
 
             # 2. Clean up garbage webhooks (Legacy/Orphaned/Conflicting)
@@ -258,45 +252,6 @@ class NetworkEndpoints:
                 except Exception as e:
                     _LOGGER.warning(
                         "Failed to configure alerts for network %s: %s", network_id, e
-                    )
-
-                # 5. Configure Location Scanning
-                _LOGGER.debug(
-                    "Configuring location scanning for network %s to use webhook %s",
-                    network_id,
-                    http_server_id,
-                )
-                try:
-                    await self._api_client.run_async(
-                        self._api_client.dashboard.networks.updateNetworkSettings,
-                        networkId=network_id,
-                        localStatusPageEnabled=True,  # Often required for some features
-                        remoteStatusPageEnabled=True,
-                    )
-
-                    # Try to enable Scanning API (v2/v3 depends on network type,
-                    # v2 is standard for MR)
-                    # Note: This might fail if the network doesn't support it
-                    # (e.g. MS only)
-                    await self._api_client.run_async(
-                        self._api_client.dashboard.networks.updateNetworkSettings,
-                        networkId=network_id,
-                        # Meraki dashboard settings sometimes wrap these
-                    )
-
-                    # Real location scanning settings are often under wireless
-                    if "wireless" in network.get("productTypes", []):
-                        await self._api_client.run_async(
-                            self._api_client.dashboard.networks.updateNetworkWirelessSettings,
-                            networkId=network_id,
-                            locationAnalyticsEnabled=True,
-                            scanningApiEnabled=True,
-                        )
-                except Exception as e:
-                    _LOGGER.debug(
-                        "Failed to configure location scanning for network %s: %s",
-                        network_id,
-                        e,
                     )
 
         return webhook_ids

@@ -1,26 +1,20 @@
-"""
-Meraki API client wrapper.
-
-This module defines the main API client that acts as a facade for various
-Meraki API endpoint categories.
-"""
+"""Meraki API client wrapper facade."""
 
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
-import os
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
-import braintrust
+import meraki
 import meraki.aio
-from dotenv import load_dotenv
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ...core.errors import (
     ApiClientCommunicationError,
+    MerakiAuthenticationError,
     MerakiInformationalError,
     MerakiTrafficAnalysisError,
     MerakiVlansDisabledError,
@@ -47,6 +41,8 @@ from .shared_cache import MerakiApiCache
 
 _LOGGER = logging.getLogger(__name__)
 
+_MAX_CONCURRENT_REQUESTS = 5
+
 FRIENDLY_FEATURE_NAMES = {
     "getNetworkTraffic": "Network traffic analysis",
     "getNetworkApplianceVlans": "VLAN tracking",
@@ -60,24 +56,24 @@ FRIENDLY_FEATURE_NAMES = {
     "getDeviceCameraAnalyticsRecent": "Camera analytics",
 }
 
-# Initialize Braintrust for observability
-load_dotenv()
-if os.getenv("BRAINTRUST_API_KEY"):
-    braintrust.init(project="Meraki HA", api_key=os.getenv("BRAINTRUST_API_KEY"))
+_DICT_ENDPOINTS = frozenset(
+    {
+        "getNetworkApplianceFirewallL3FirewallRules",
+        "getNetworkApplianceL7FirewallRules",
+        "getNetworkApplianceContentFiltering",
+        "getNetworkApplianceVpnSiteToSiteVpn",
+        "getNetworkApplianceSettings",
+        "getNetworkApplianceTrafficShaping",
+        "getNetworkEvents",
+        "getDeviceCameraVideoSettings",
+        "getDeviceCameraSense",
+    }
+)
 
 
 class MerakiClient:
-    """
-    Facade for the Meraki Dashboard API client.
+    """Facade for the Meraki Dashboard API client."""
 
-    This client provides access to various endpoint categories and handles
-    the underlying API session and asynchronous execution.
-    """
-
-    _disabled_features: set[str] = set()
-    _enable_vpn_management: bool = False
-
-    # Type hints for endpoint protocols
     appliance: ApplianceEndpointsProtocol
     camera: CameraEndpointsProtocol
     devices: DevicesEndpointsProtocol
@@ -101,25 +97,13 @@ class MerakiClient:
         self._hass = hass
         self._base_url = base_url
         self.enabled_networks = enabled_networks or []
-
         self.dashboard: meraki.aio.AsyncDashboardAPI | None = None
-
-        # Priority queue for API requests to ensure real-time updates aren't blocked
-        self._priority_queue: asyncio.PriorityQueue = asyncio.PriorityQueue()
-        self._worker_tasks: list[asyncio.Task] = []
-
-        # Shared cache for preventing thundering herd
+        self._semaphore = asyncio.Semaphore(_MAX_CONCURRENT_REQUESTS)
         self.api_cache = MerakiApiCache()
-
-        # Request counter for deterministic cache hit detection
         self.request_count = 0
-
-        # Set of disabled features to prevent repetitive API calls
         self._disabled_features: set[str] = set()
         self._enable_vpn_management = False
 
-        # Action 2: Initialize endpoint handlers to prevent AttributeErrors
-        # in config flow
         self.organization = OrganizationEndpoints(self)
         self.appliance = ApplianceEndpoints(self, self._hass)
         self.camera = CameraEndpoints(self)
@@ -136,178 +120,131 @@ class MerakiClient:
 
     async def async_setup(self) -> None:
         """Perform asynchronous setup of the API client."""
+        if self.dashboard is not None:
+            return
+        self.dashboard = meraki.aio.AsyncDashboardAPI(
+            api_key=self._api_key,
+            base_url=self._base_url,
+            output_log=False,
+            print_console=False,
+            suppress_logging=True,
+            maximum_retries=3,
+            wait_on_rate_limit=True,
+            nginx_429_retry_wait_time=2,
+            smart_flow_cache_mode="off",
+            smart_flow_logging=False,
+        )
+        if hasattr(self.dashboard, "__aenter__"):
+            await self.dashboard.__aenter__()
+
+    async def async_close(self) -> None:
+        """Close the underlying Meraki dashboard session."""
         if self.dashboard is None:
-            self.dashboard = meraki.aio.AsyncDashboardAPI(
-                api_key=self._api_key,
-                base_url=self._base_url,
-                output_log=False,
-                print_console=False,
-                suppress_logging=True,
-                maximum_retries=3,
-                wait_on_rate_limit=True,
-                nginx_429_retry_wait_time=2,
-                aiohttp_session=async_get_clientsession(self._hass),
+            return
+        dashboard = self.dashboard
+        self.dashboard = None
+        if hasattr(dashboard, "__aexit__"):
+            await dashboard.__aexit__(None, None, None)
+
+    def _extract_network_id(
+        self, args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> str | None:
+        """Extract network_id from call arguments for feature blacklisting."""
+        network_id = kwargs.get("networkId") or kwargs.get("network_id")
+        if network_id:
+            return str(network_id)
+        if args and isinstance(args[0], str) and args[0].startswith(("N_", "L_")):
+            return args[0]
+        return None
+
+    def _empty_default(self, endpoint: str) -> Any:
+        """Return a safe empty container matching the endpoint response shape."""
+        return {} if endpoint in _DICT_ENDPOINTS else []
+
+    def _handle_sdk_error(
+        self, err: meraki.APIError, endpoint: str, network_id: str | None
+    ) -> Any:
+        """Translate Meraki SDK errors into typed integration exceptions."""
+        error_msg = str(err)
+        status_code = getattr(err, "status", None)
+
+        if status_code in (401, 403):
+            raise MerakiAuthenticationError(
+                f"Authentication failed (HTTP {status_code}): {err}"
+            ) from err
+
+        if status_code == 429:
+            raise err
+
+        if "Traffic Analysis with Hostname Visibility" in error_msg:
+            _LOGGER.debug("Meraki Traffic Analysis disabled: %s", err)
+            raise MerakiTrafficAnalysisError(error_msg) from err
+
+        if "VLANs are not enabled" in error_msg:
+            _LOGGER.debug("Meraki VLANs disabled: %s", err)
+            raise MerakiVlansDisabledError(error_msg) from err
+
+        if status_code == 400 and (
+            "not enabled" in error_msg.lower() or "must be enabled" in error_msg.lower()
+        ):
+            feature_name = FRIENDLY_FEATURE_NAMES.get(endpoint, endpoint)
+            _LOGGER.warning(
+                "%s is not enabled for network %s and will not be checked "
+                "until the integration restarts.",
+                feature_name.capitalize(),
+                network_id or "Unknown",
             )
+            self.mark_feature_disabled(endpoint, network_id)
+            return self._empty_default(endpoint)
 
-        if self._worker_tasks is None or not self._worker_tasks:
-            self._worker_tasks = [
-                asyncio.create_task(self._worker_loop(i))
-                for i in range(5)  # 5 concurrent workers
-            ]
+        if status_code == 400:
+            _LOGGER.debug("Meraki API informational 400 error: %s", err)
+            raise MerakiInformationalError(error_msg) from err
 
-    async def _worker_loop(self, worker_id: int) -> None:
-        """Background worker loop to process API requests based on priority."""
-        _LOGGER.debug("Starting Meraki API worker %d", worker_id)
-        while True:
-            try:
-                priority, func, args, kwargs, future = await self._priority_queue.get()
-                if future.done() or future.cancelled():
-                    self._priority_queue.task_done()
-                    continue
+        _LOGGER.warning("Meraki API Error encountered: %s", err)
+        raise ApiClientCommunicationError(
+            f"Error communicating with Meraki API: {err}"
+        ) from err
 
-                self.request_count += 1
-                try:
-                    result = await func(*args, **kwargs)
-                    if not future.done():
-                        future.set_result(result)
-                except Exception as e:
-                    if not future.done():
-                        future.set_exception(e)
-                finally:
-                    self._priority_queue.task_done()
-
-            except asyncio.CancelledError:
-                break
-            except Exception as e:
-                _LOGGER.error("Error in Meraki API worker %d: %s", worker_id, e)
-                await asyncio.sleep(1)
-
-    @braintrust.traced
     async def run_async(
         self,
         func: Callable[..., Any],
         *args: Any,
         **kwargs: Any,
     ) -> Any:
-        """Run an asynchronous function with rate limiting and priority."""
-        # Default priority: 1 (Medium)
-        # 0: High (Webhooks, User actions)
-        # 1: Medium (Standard sensors)
-        # 2: Low (Bulk polls, Background sync)
-        priority = kwargs.pop("priority", 1)
-
-        org_id = kwargs.get("organizationId") or self.organization_id
-        serial = kwargs.get("serial") or kwargs.get("deviceSerial")
-        if not serial and args and isinstance(args[0], str):
-            serial = args[0]
-
-        # Extract network_id for endpoint-specific blacklisting
-        network_id = kwargs.get("networkId") or kwargs.get("network_id")
-        if (
-            not network_id
-            and args
-            and isinstance(args[0], str)
-            and args[0].startswith(("N_", "L_"))
-        ):
-            network_id = args[0]
-
-        # Action 3: Pre-flight check for blacklisted endpoints
+        """Run an asynchronous API callable bounded by the client semaphore."""
+        kwargs.pop("priority", None)
+        network_id = self._extract_network_id(args, kwargs)
         endpoint = getattr(func, "__name__", "mocked_endpoint")
+
         if self.is_feature_disabled(endpoint, network_id):
             _LOGGER.debug("Skipping blacklisted endpoint: %s", endpoint)
-            return []
+            return self._empty_default(endpoint)
 
-        braintrust.current_span().log(
-            metadata={
-                "organization_id": org_id,
-                "device_serial": serial,
-            }
-        )
-
-        # Use priority queue instead of direct semaphore acquisition
-        future = asyncio.get_event_loop().create_future()
-        await self._priority_queue.put((priority, func, args, kwargs, future))
-
-        try:
-            result = await future
-        except Exception as e:
-            # Capture any Meraki API specific error
-            # Note: Async SDK still uses common APIError from meraki package
-            import meraki
-
-            if isinstance(e, meraki.APIError):
-                braintrust.current_span().log(
-                    metadata={
-                        "error_message": str(e),
-                        "status_code": getattr(e, "status", None),
-                        "meraki_request_id": (
-                            e.response.headers.get("X-Cisco-Meraki-API-Request-Id")
-                            if e.response is not None and hasattr(e.response, "headers")
-                            else None
-                        ),
-                    }
+        async with self._semaphore:
+            self.request_count += 1
+            try:
+                result = func(*args, **kwargs)
+                if inspect.isawaitable(result):
+                    return await result
+                return result
+            except (meraki.APIError, meraki.AsyncAPIError) as err:
+                return self._handle_sdk_error(err, endpoint, network_id)
+            except Exception as err:
+                _LOGGER.warning(
+                    "Unexpected Meraki API error (%s): %s", type(err).__name__, err
                 )
-
-                error_msg = str(e)
-                status_code = getattr(e, "status", None)
-
-                # Action 2: Endpoint-specific blacklisting for 400 errors
-                if status_code == 400 and (
-                    "not enabled" in error_msg.lower()
-                    or "must be enabled" in error_msg.lower()
-                ):
-                    feature_name = FRIENDLY_FEATURE_NAMES.get(endpoint, endpoint)
-                    _LOGGER.warning(
-                        "%s is not enabled for network %s and will not be checked "
-                        "until the integration restarts. To add %s support, enable "
-                        "it on the Cisco Meraki dashboard.",
-                        feature_name.capitalize(),
-                        network_id or "Unknown",
-                        feature_name.lower(),
-                    )
-                    self.mark_feature_disabled(endpoint, network_id)
-                    return []
-
-                if (
-                    "Traffic Analysis with Hostname Visibility" in error_msg
-                    or "VLANs are not enabled" in error_msg
-                ):
-                    _LOGGER.debug("Meraki API Informational Error: %s", e)
-                    if "Traffic Analysis" in error_msg:
-                        raise MerakiTrafficAnalysisError(error_msg) from e
-                    if "VLANs" in error_msg:
-                        raise MerakiVlansDisabledError(error_msg) from e
-                    raise MerakiInformationalError(error_msg) from e
-                _LOGGER.warning("Meraki API Error encountered: %s", e)
+                if "JSON" in str(err):
+                    raise ApiClientCommunicationError(
+                        f"Invalid JSON response from Meraki API: {err}"
+                    ) from err
                 raise ApiClientCommunicationError(
-                    f"Error communicating with Meraki API: {e}"
-                ) from e
-
-            # Non-Meraki error
-            _LOGGER.warning(
-                "An unexpected error occurred: %s. Type: %s",
-                e,
-                type(e).__name__,
-            )
-            if "JSON" in str(e):
-                raise ApiClientCommunicationError(
-                    f"Invalid JSON response from Meraki API: {e}"
-                ) from e
-            raise ApiClientCommunicationError(
-                f"An unexpected error occurred: {e}"
-            ) from e
-
-        await asyncio.sleep(0.1)
-        return result
+                    f"An unexpected error occurred: {err}"
+                ) from err
 
     async def run_with_semaphore(self, coro: Awaitable[Any]) -> Any:
-        """Run an awaitable with the rate limiter (wrapped for run_async)."""
-        # If it's already an awaitable, we wrap it in a function for run_async
-
-        async def _wrapper():
-            return await coro
-
-        return await self.run_async(_wrapper, priority=2)  # Bulk polls use priority 2
+        """Await an API coroutine (concurrency is enforced inside run_async)."""
+        return await coro
 
     async def run_with_cache(
         self, key: str, fetch_coro: Any, ttl: int | None = None
@@ -319,17 +256,13 @@ class MerakiClient:
         self, feature: str, network_id: str | None = None
     ) -> None:
         """Mark a feature as disabled for the current session."""
-        key = feature
-        if network_id:
-            key = f"{feature}_{network_id}"
+        key = f"{feature}_{network_id}" if network_id else feature
         self._disabled_features.add(key)
         _LOGGER.debug("Feature %s marked as disabled for the session", key)
 
     def is_feature_disabled(self, feature: str, network_id: str | None = None) -> bool:
         """Check if a feature is disabled for the current session."""
-        key = feature
-        if network_id:
-            key = f"{feature}_{network_id}"
+        key = f"{feature}_{network_id}" if network_id else feature
         return key in self._disabled_features
 
     @property
@@ -358,7 +291,7 @@ class MerakiClient:
         return cast(dict[str, Any], await self.appliance.reboot_device(serial))
 
     async def get_organizations(self) -> list[dict[str, Any]]:
-        """Fetch organizations using the composed handler (Action 4)."""
+        """Fetch organizations using the composed handler."""
         return await self.organization.get_organizations()
 
     async def async_get_switch_port_statuses(

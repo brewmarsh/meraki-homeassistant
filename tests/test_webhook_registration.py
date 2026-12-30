@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.meraki_ha.const.integration import DOMAIN
 from custom_components.meraki_ha.webhook import (
@@ -48,12 +48,15 @@ async def test_register_webhook_call(hass: HomeAssistant, mock_api_client):
             hass, "test_webhook_id", "test_secret", mock_api_client, entry=entry
         )
 
-    # This assertion validates that the fix correctly extracts config_entry_id from
-    # entry
     mock_api_client.register_webhook.assert_called_once_with(
-        "https://example.com/api/webhook/test", "test_secret", "test_entry_id"
+        "https://example.com/api/webhook/test", "test_secret", "test_entry_id", None
     )
 
     mock_ha_register.assert_called_once_with(
-        hass, DOMAIN, "Meraki", "test_webhook_id", async_handle_webhook
+        hass,
+        DOMAIN,
+        "Meraki",
+        "test_webhook_id",
+        async_handle_webhook,
+        allowed_methods=["GET", "POST"],
     )

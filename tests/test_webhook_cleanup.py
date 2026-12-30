@@ -20,6 +20,7 @@ def mock_api_client():
             return await func(*args, **kwargs)
         return func(*args, **kwargs)
 
+    client.run_async.side_effect = side_effect
     client.run_sync.side_effect = side_effect
     return client
 
