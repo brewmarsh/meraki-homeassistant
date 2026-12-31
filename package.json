@@ -1,6 +1,6 @@
 {
   "name": "meraki-homeassistant",
-  "version": "2.6.6-beta.1",
+  "version": "2.6.7-beta.1",
   "description": "Meraki Home Assistant Integration",
   "scripts": {
     "test:ui": "playwright test",

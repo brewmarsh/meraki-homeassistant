@@ -2499,14 +2499,14 @@ const ue = class ue extends N {
       return $t(
         ((l = this._config) == null ? void 0 : l.name) || "Cisco Meraki Content Filter",
         this._loadingMessage,
-        "2.6.6-beta.1"
+        "2.6.7-beta.1"
       );
     const t = this._config.entity || this._discoverEntity(), e = t ? this.hass.states[t] : void 0, s = this._config.entity ? this.hass.states[this._config.entity] : void 0, i = (h = s == null ? void 0 : s.attributes) == null ? void 0 : h.friendly_name, r = typeof i == "string" ? i : "Cisco Meraki", o = this._config.name || (this._config.entity ? `${r} Content Filter` : "Cisco Meraki Content Filter");
     if (!t || !e)
       return oe(
         "Entity Missing",
         "No content filter entity was found. Please check your configuration.",
-        "2.6.6-beta.1"
+        "2.6.7-beta.1"
       );
     const a = e.state || "Unknown", c = ((u = e.attributes) == null ? void 0 : u.options) || [
       "None",
@@ -2536,7 +2536,7 @@ const ue = class ue extends N {
     })}
           </div>
         </div>
-        <div class="version">v${"2.6.6-beta.1"}</div>
+        <div class="version">v${"2.6.7-beta.1"}</div>
       </ha-card>
     `;
   }
@@ -2871,7 +2871,7 @@ const pe = class pe extends N {
       return $t(
         ((s = this._config) == null ? void 0 : s.name) || "Wi-Fi Access",
         this._loadingMessage,
-        "2.6.6-beta.1"
+        "2.6.7-beta.1"
       );
     const t = T.getValue(this.hass, this._config.ssid), e = T.getPasswordForSsid(
       this.hass,
@@ -2892,7 +2892,7 @@ const pe = class pe extends N {
                 Password: <code class="copyable-code">${e}</code>
               </div>` : ""}
         </div>
-        <div class="version">v${"2.6.6-beta.1"}</div>
+        <div class="version">v${"2.6.7-beta.1"}</div>
       </ha-card>
     `;
   }
@@ -3052,7 +3052,7 @@ const me = class me extends N {
       return $t(
         ((i = this._config) == null ? void 0 : i.name) || "Cisco Meraki Network Vitals",
         this._loadingMessage,
-        "2.6.6-beta.1"
+        "2.6.7-beta.1"
       );
     const t = this._config.throughput_entity;
     t && this.hass.states[t] && console.log(
@@ -3087,7 +3087,7 @@ const me = class me extends N {
             </div>
           </div>
         </div>
-        <div class="version">v${"2.6.6-beta.1"}</div>
+        <div class="version">v${"2.6.7-beta.1"}</div>
       </ha-card>
     `;
   }
@@ -3326,13 +3326,13 @@ const ye = class ye extends N {
       return $t(
         ((e = this._config) == null ? void 0 : e.name) || "Cisco Meraki VLANs",
         this._loadingMessage,
-        "2.6.6-beta.1"
+        "2.6.7-beta.1"
       );
     const t = this._getVlanEntities();
     return t.length === 0 ? oe(
       "No VLANs Found",
       "No Meraki VLAN DHCP switches were found. Ensure VLAN management is enabled in the integration options.",
-      "2.6.6-beta.1"
+      "2.6.7-beta.1"
     ) : b`
       <ha-card .header="${this._config.name || "Cisco Meraki VLANs"}">
         <div class="card-content">
@@ -3363,7 +3363,7 @@ const ye = class ye extends N {
     )}
           </div>
         </div>
-        <div class="version">v${"2.6.6-beta.1"}</div>
+        <div class="version">v${"2.6.7-beta.1"}</div>
       </ha-card>
     `;
   }
@@ -3695,13 +3695,13 @@ const be = class be extends N {
       return $t(
         ((h = this._config) == null ? void 0 : h.name) || "Cisco Meraki Guest Access",
         this._loadingMessage,
-        "2.6.6-beta.1"
+        "2.6.7-beta.1"
       );
     if (this._networks.length === 0)
       return oe(
         "No Wireless Networks",
         "No Cisco Meraki wireless networks found. Ensure the integration is configured.",
-        "2.6.6-beta.1"
+        "2.6.7-beta.1"
       );
     const t = B.getNetworkOptions(
       this._networks
@@ -3811,7 +3811,7 @@ const be = class be extends N {
               Create Another
             </ha-button>
           </div>
-          <div class="version">v${"2.6.6-beta.1"}</div>
+          <div class="version">v${"2.6.7-beta.1"}</div>
         </ha-card>
       `;
     }
@@ -3859,7 +3859,7 @@ const be = class be extends N {
             </ha-button>
           </div>
         </div>
-        <div class="version">v${"2.6.6-beta.1"}</div>
+        <div class="version">v${"2.6.7-beta.1"}</div>
       </ha-card>
     `;
   }
@@ -4004,9 +4004,9 @@ window.customCards.some(
 ) || window.customCards.push({
   type: "meraki-guest-access-card",
   name: "Cisco Meraki Guest Access",
-  description: "Manage temporary guest WiFi access. Version: 2.6.6-beta.1",
+  description: "Manage temporary guest WiFi access. Version: 2.6.7-beta.1",
   preview: !0,
-  version: "2.6.6-beta.1"
+  version: "2.6.7-beta.1"
 });
 export {
   S as MerakiGuestAccessCard
