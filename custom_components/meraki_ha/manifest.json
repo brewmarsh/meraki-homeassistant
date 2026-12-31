@@ -4,7 +4,7 @@
   "after_dependencies": ["frontend"],
   "codeowners": ["@brewmarsh"],
   "config_flow": true,
-  "dependencies": ["http"],
+  "dependencies": ["http", "websocket_api"],
   "dhcp": [
     {
       "hostname": "meraki*",

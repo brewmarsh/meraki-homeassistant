@@ -9,6 +9,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from .api.websocket import async_setup_websocket_api
 from .const.config import CONF_MERAKI_ORG_ID
 from .const.integration import DOMAIN
 from .const.platform import PLATFORMS
@@ -37,6 +38,7 @@ CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Meraki component."""
     hass.data.setdefault(DOMAIN, {})
+    async_setup_websocket_api(hass)
     await async_setup_services(hass)
     await async_setup_frontend(hass)
     return True
