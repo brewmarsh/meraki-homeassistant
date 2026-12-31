@@ -356,3 +356,30 @@ async def test_ipsk_revoke(
     response = await ws_client.receive_json()
     assert response["success"]
     mock_manager.remove_guest_key.assert_called_once_with("psk1")
+
+
+@pytest.mark.asyncio
+async def test_async_setup_registers_websocket_commands(
+    hass: HomeAssistant,
+) -> None:
+    """Verify integration async_setup registers Meraki WebSocket commands."""
+    from unittest.mock import patch
+
+    from custom_components.meraki_ha import async_setup
+
+    with (
+        patch(
+            "custom_components.meraki_ha.async_setup_services",
+            new=AsyncMock(),
+        ),
+        patch(
+            "custom_components.meraki_ha.async_setup_frontend",
+            new=AsyncMock(),
+        ),
+    ):
+        assert await async_setup(hass, {}) is True
+
+    handlers = hass.data.get("websocket_api", {})
+    assert "meraki_ha/get_config" in handlers
+    assert "meraki_ha/subscribe_meraki_data" in handlers
+    assert "meraki_ha/get_version" in handlers
