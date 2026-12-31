@@ -118,7 +118,13 @@ jobs:
           echo "Build artifact verified: meraki-card.js"
 
       - name: Install jq
-        run: sudo apt-get update && sudo apt-get install -y jq
+        run: |
+          if ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+            sudo apt-get install -y jq
+          else
+            echo "jq is already installed: $(jq --version)"
+          fi
 
       - uses: astral-sh/setup-uv@v7
         with:
@@ -402,7 +408,13 @@ jobs:
       - name: Install Playwright Browsers
         env:
           PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
-        run: npx playwright install --with-deps chromium
+        run: |
+          if ldconfig -p | grep -q libnss3 && ldconfig -p | grep -q libgbm && ldconfig -p | grep -q libasound; then
+            echo "Playwright system dependencies already installed; installing chromium binary only."
+            npx playwright install chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
 
       - name: Run Playwright UI Tests
         shell: bash

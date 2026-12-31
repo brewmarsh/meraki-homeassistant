@@ -37,7 +37,7 @@ fi
 # ACTION: Cleanup any existing runner configuration to ensure ephemeral behavior.
 # EXPLICIT: Set HOME=/home/runner to prevent sudo from leaking /root
 echo "--- Cleaning up stale runner state ---"
-sudo -E -u runner env HOME=/home/runner rm -f /home/runner/actions-runner/.runner /home/runner/actions-runner/.credentials /home/runner/actions-runner/.credentials_rsaparams
+sudo -E -u runner env HOME=/home/runner rm -f /home/runner/actions-runner/.runner /home/runner/actions-runner/.runner_migrated /home/runner/actions-runner/.credentials /home/runner/actions-runner/.credentials_migrated /home/runner/actions-runner/.credentials_rsaparams
 
 # Define the configuration arguments
 CONFIG_ARGS=()
