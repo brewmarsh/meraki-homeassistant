@@ -76,7 +76,7 @@ jobs:
           ignore: license
 
       - name: Run Tests (Pytest)
-        run: uv run pytest --cov=custom_components/meraki_ha --cov-report=xml tests/
+        run: uv run pytest --cov=custom_components/meraki_ha --cov-report=xml --cov-fail-under=95 tests/
 
       - name: Upload coverage
         if: always() && env.CODECOV_TOKEN != ''
